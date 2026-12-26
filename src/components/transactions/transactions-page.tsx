@@ -197,21 +197,23 @@ export function TransactionsPage() {
   });
 
   const kidSelect = (
-    <select
-      aria-label={tKids("filter")}
-      value={kidFilter}
-      onChange={(e) => setKidFilter(e.target.value)}
-      className="h-8 rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <option value="">{tKids("all")}</option>
-      {members
-        .filter((m) => m.role === "child")
-        .map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-    </select>
+    <label className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-input bg-background ps-2">
+      <span className="shrink-0 text-footnote text-muted-foreground">{tKids("filter")}</span>
+      <select
+        value={kidFilter}
+        onChange={(e) => setKidFilter(e.target.value)}
+        className="h-8 min-w-0 flex-1 truncate rounded-lg bg-background pe-1 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <option value="">{tKids("all")}</option>
+        {members
+          .filter((m) => m.role === "child")
+          .map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+      </select>
+    </label>
   );
   const noData =
     transactionsQuery.data?.total === 0 &&
@@ -402,23 +404,27 @@ export function TransactionsPage() {
                     }}
                   />
                   {members.length >= 2 && (
-                    <select
-                      aria-label={tOwner("filter")}
-                      value={ownerFilter}
-                      onChange={(e) => {
-                        setOwnerFilter(e.target.value);
-                        setPage(0);
-                      }}
-                      className="h-8 rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <option value="">{tOwner("everyone")}</option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                      <option value="shared">{tOwner("shared")}</option>
-                    </select>
+                    <label className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-input bg-background ps-2">
+                      <span className="shrink-0 text-footnote text-muted-foreground">
+                        {tOwner("filter")}
+                      </span>
+                      <select
+                        value={ownerFilter}
+                        onChange={(e) => {
+                          setOwnerFilter(e.target.value);
+                          setPage(0);
+                        }}
+                        className="h-8 min-w-0 flex-1 truncate rounded-lg bg-background pe-1 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <option value="">{tOwner("everyone")}</option>
+                        {members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                        <option value="shared">{tOwner("shared")}</option>
+                      </select>
+                    </label>
                   )}
                   {members.some((m) => m.role === "child") && kidSelect}
                   <button
