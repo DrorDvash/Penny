@@ -243,11 +243,14 @@ export function TransactionsRow({
               <span aria-hidden className="max-lg:hidden">
                 ·
               </span>
-              <span className="min-w-0 truncate max-lg:hidden">
-                {txn.accountLabel?.trim() ||
-                  translateProviderName(txn.provider, txn.provider, tBanks)}
-              </span>
-              {txn.card && <CardBadge card={txn.card} />}
+              {txn.card ? (
+                <CardBadge card={txn.card} />
+              ) : (
+                <span className="min-w-0 truncate max-lg:hidden">
+                  {txn.accountLabel?.trim() ||
+                    translateProviderName(txn.provider, txn.provider, tBanks)}
+                </span>
+              )}
               {txn.type === "installments" && txn.installmentNumber && txn.installmentTotal && (
                 <>
                   <span aria-hidden>·</span>

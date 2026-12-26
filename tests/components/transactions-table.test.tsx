@@ -1009,17 +1009,30 @@ describe("card details", () => {
     renderWithQuery(
       <TransactionsTable
         {...baseProps}
-        transactions={[makeTxn({ card })]}
+        transactions={[makeTxn({ card, accountLabel: "Source 0023" })]}
         total={1}
         cardId={card.id}
         onClearCard={clear}
       />,
     );
-    expect(await screen.findByText("•••• 0023")).toHaveAttribute("dir", "ltr");
+    expect(await screen.findByText("0023")).toHaveAttribute("dir", "ltr");
+    expect(screen.queryByText("Source 0023")).not.toBeInTheDocument();
     expect(screen.getByText(card.nickname)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "transactions.filterClear" }));
     expect(clear).toHaveBeenCalled();
   });
+  it("keeps the connection label on a row without a linked card", () => {
+    writeFetch();
+    renderWithQuery(
+      <TransactionsTable
+        {...baseProps}
+        transactions={[makeTxn({ accountLabel: "Bank connection" })]}
+        total={1}
+      />,
+    );
+    expect(screen.getByText("Bank connection")).toBeInTheDocument();
+  });
+
   it("lets a viewer pick the right ID without offering an edit", async () => {
     const user = userEvent.setup();
     const change = vi.fn();
@@ -1033,6 +1046,8 @@ describe("card details", () => {
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     const select = screen.getByRole("combobox", { name: "transactions.filterCard" });
+    expect(select).not.toHaveTextContent("••••");
+    expect(select).toHaveTextContent("0023");
     await user.selectOptions(select, "43");
     expect(change).toHaveBeenCalledWith(43);
     await user.selectOptions(select, "");
