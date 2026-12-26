@@ -83,6 +83,7 @@ export const NAVIGATION_GROUPS = [
     ],
     extra: [
       item("/reconciliation", "reconciliation", ListChecks),
+      item("/control", "moneyCenter", LayoutDashboard),
       item("/control/tower", "controlTower", Table2),
       item("/optimizations", "optimizations", Wand2),
       item("/trash", "trash", Trash2),
@@ -133,6 +134,7 @@ export const NAVIGATION_GROUPS = [
       item("/benefits", "benefits", Gift),
     ],
     extra: [
+      item("/access", "userAccess", LockKeyhole),
       item("/vault", "vault", LockKeyhole),
       item("/rights", "rights", Scale),
       item("/status", "status", IdCard),
@@ -166,6 +168,7 @@ const EXTRA_NAV_PAGES = [
 
 /** Pages that open as a tab of another page's address, by the address they have in the menu. */
 const TAB_PAGES: Record<string, string> = {
+  "/?tab=control": "/control",
   "/planned?tab=calendar": "/calendar",
   "/reports?tab=pivot": "/pivot",
   "/overview?tab=recap": "/recap",

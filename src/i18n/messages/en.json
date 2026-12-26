@@ -7455,6 +7455,8 @@
       "focus": "Focus"
     },
     "pages": {
+      "moneyCenter": "Money Center",
+      "userAccess": "People, permissions and devices",
       "controlTower": "Control Tower",
       "home": "Dashboard",
       "today": "Today",

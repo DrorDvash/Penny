@@ -7455,6 +7455,8 @@
       "focus": "Concentration"
     },
     "pages": {
+      "moneyCenter": "Centre financier",
+      "userAccess": "Personnes, autorisations et appareils",
       "controlTower": "Tour de contrôle",
       "home": "Tableau de bord",
       "today": "Aujourd’hui",
