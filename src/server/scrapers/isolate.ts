@@ -18,7 +18,13 @@ export function scraperIsolationMode(
   return raw === "off" || raw === "required" ? raw : "on";
 }
 
+interface SmsChannel {
+  signal: AbortSignal;
+  ask: (step: number, worker: AbortSignal) => Promise<string>;
+}
+
 export interface ScrapeJob {
+  hapoalimSms?: SmsChannel;
   workspaceId: number;
   provider: BankProvider;
   credentials: Record<string, string>;
@@ -149,7 +155,12 @@ function parsePayload(stdout: string): ChildOutcome["payload"] {
 }
 
 /** One child run with a wall clock, an output cap and a process-tree kill. */
-function runChild(input: string, extraArgs: string[], timeoutMs: number): Promise<ChildOutcome> {
+function runChild(
+  input: string,
+  extraArgs: string[],
+  timeoutMs: number,
+  sms?: SmsChannel,
+): Promise<ChildOutcome> {
   return new Promise((resolve) => {
     const args = [
       "--max-old-space-size=768",
@@ -163,12 +174,18 @@ function runChild(input: string, extraArgs: string[], timeoutMs: number): Promis
     const child = spawn(process.execPath, args, {
       cwd: ROOT,
       env: childEnv() as NodeJS.ProcessEnv,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe", ...(sms ? ["ipc" as const] : [])],
       windowsHide: true,
       // A process group of its own on POSIX, so killTree can end Chromium with the worker.
       detached: process.platform !== "win32",
     });
 
+    if (!child.stdin || !child.stdout || !child.stderr) {
+      killTree(child);
+      resolve({ payload: null, stderr: "", code: null, timedOut: false, overflow: false });
+      return;
+    }
+    const worker = new AbortController();
     let stdout = "";
     let stderr = "";
     let settled = false;
@@ -176,6 +193,8 @@ function runChild(input: string, extraArgs: string[], timeoutMs: number): Promis
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      sms?.signal.removeEventListener("abort", cancel);
+      worker.abort();
       resolve(outcome);
     };
     const timer = setTimeout(() => {
@@ -183,6 +202,33 @@ function runChild(input: string, extraArgs: string[], timeoutMs: number): Promis
       finish({ payload: null, stderr, code: null, timedOut: true, overflow: false });
     }, timeoutMs);
 
+    const cancel = () => {
+      if (settled) return;
+      killTree(child);
+      finish({ payload: null, stderr: "", code: null, timedOut: false, overflow: false });
+    };
+    if (sms) {
+      let step = 0;
+      let waiting = false;
+      sms.signal.addEventListener("abort", cancel, { once: true });
+      if (sms.signal.aborted) return cancel();
+      child.on("message", (msg) => {
+        if (settled) return;
+        if (msg !== "hapoalim-sms" || waiting || ++step > 2) return cancel();
+        waiting = true;
+        void sms
+          .ask(step, worker.signal)
+          .then((code) => {
+            if (settled) return;
+            if (!child.connected) return cancel();
+            waiting = false;
+            child.send({ code }, (error: Error | null) => {
+              if (error) cancel();
+            });
+          })
+          .catch(cancel);
+      });
+    }
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
@@ -214,6 +260,7 @@ function runChild(input: string, extraArgs: string[], timeoutMs: number): Promis
       });
     });
 
+    child.stdin.on("error", cancel);
     child.stdin.end(input);
   });
 }
@@ -248,6 +295,7 @@ function jobJson(job: ScrapeJob): string {
     provider: job.provider,
     credentials: job.credentials,
     startDate: job.startDate.toISOString(),
+    ...(job.hapoalimSms ? { hapoalimSms: true } : {}),
     manualTwoFactor: job.manualTwoFactor === true,
     workspaceShowBrowser: job.workspaceShowBrowser === true,
   });
@@ -261,6 +309,24 @@ function jobJson(job: ScrapeJob): string {
  */
 export async function scrapeBankIsolated(job: ScrapeJob): Promise<ScrapeResult> {
   const mode = scraperIsolationMode();
+  if (job.hapoalimSms) {
+    const unavailable = failure("Hapoalim verification cancelled, expired or unavailable.", false);
+    if (
+      job.provider !== "hapoalim" ||
+      !job.manualTwoFactor ||
+      mode === "off" ||
+      !supportsTransformTypes() ||
+      job.hapoalimSms.signal.aborted
+    )
+      return unavailable;
+    const outcome = await runChild(
+      jobJson(job),
+      [],
+      Math.min(350_000, timeoutFor(true)),
+      job.hapoalimSms,
+    );
+    return outcome.payload?.ok && outcome.payload.result ? outcome.payload.result : unavailable;
+  }
   if (mode === "off") return inProcess(job);
   /* v8 ignore next 6 -- Node-version guard; the Linux image and the device matrix cover the old runtime */
   if (!supportsTransformTypes()) {

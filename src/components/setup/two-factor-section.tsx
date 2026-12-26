@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+import { fetchPendingOtps } from "@/components/layout/global-otp-dialog";
 import { Switch } from "@/components/ui/switch";
 import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
@@ -34,6 +36,11 @@ export function TwoFactorSection({
   const t = useTranslations("setup");
   const tBanks = useTranslations("banks");
   const bank = translateProviderName(info.id, info.name, tBanks);
+  const { data } = useQuery({
+    queryKey: ["sync-otp-pending"],
+    queryFn: fetchPendingOtps,
+    enabled: info.id === "hapoalim",
+  });
   const supportsProgrammatic = Boolean(info.supportsProgrammaticTwoFactor);
 
   return (
@@ -49,7 +56,11 @@ export function TwoFactorSection({
           {hasTwoFactorToken && ` ${t("twoFaProgrammaticHintHasToken")}`}
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">{t("twoFaManualHint", { bank })}</p>
+        <p className="text-xs text-muted-foreground">
+          {info.id === "hapoalim" && data?.hapoalimEnabled
+            ? t("hapoalimSmsHint")
+            : t("twoFaManualHint", { bank })}
+        </p>
       )}
 
       <div className="flex items-center justify-between gap-3">

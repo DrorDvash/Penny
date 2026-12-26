@@ -2186,6 +2186,7 @@
     "twoFaTitle": "Double authentification",
     "twoFaProgrammaticHint": "{bank} envoie un code SMS à usage unique lors de la première synchronisation. Un jeton de longue durée sera enregistré pour que les suivantes ne demandent pas de nouveau code.",
     "twoFaProgrammaticHintHasToken": "Vous disposez déjà d’un jeton enregistré.",
+    "hapoalimSmsHint": "Activez cette option pour saisir les codes SMS ici lors du test ou de la synchronisation manuelle. La banque peut demander un autre code pour enregistrer un appareil. Ce mode ne synchronise pas les titres.",
     "twoFaManualHint": "Si la double authentification est activée chez {bank}, activez cette option pour ouvrir une fenêtre de navigateur lors de la synchronisation de ce compte. Validez-la dans cette fenêtre et la synchronisation reprendra.",
     "twoFaAccountRequires": "Ce compte exige la double authentification",
     "twoFaProgrammaticNote": "Inutile pour {bank} : la double authentification est gérée automatiquement.",
@@ -8692,6 +8693,8 @@
     "availableEarlyRetirement": "= Disponible pour une retraite anticipée"
   },
   "otpDialog": {
+    "hapoalim": "Banque Hapoalim · Saisissez uniquement un code demandé par vous. Vérifiez si le message autorise l’enregistrement d’un appareil.",
+    "hapoalimNext": "Banque Hapoalim · Un nouveau code est requis. Si le message concerne l’enregistrement d’un appareil, continuez uniquement si vous souhaitez l’autoriser.",
     "submitFailed": "Échec de l’envoi du code",
     "required": "Code de vérification requis",
     "placeholder": "Saisissez le code reçu par SMS",

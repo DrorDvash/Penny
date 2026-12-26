@@ -1,0 +1,35 @@
+# Bank Hapoalim SMS verification (experimental)
+
+Penny's default Hapoalim connector opens Chromium on the server for manual verification. A container browser is usually invisible to the person using Penny. This opt-in path uses the [Hapoalim callback](https://sergienko4.github.io/israeli-bank-scrapers/banks/hapoalim/) in the existing `@sergienko4/israeli-bank-scrapers` dependency (10.1.1). It needs no extension, remote desktop or additional package.
+
+## Scope and trade-offs
+
+- Use a single Penny server process with isolated workers, a secure browser connection and the standard workspace-scoped web UI. In separate-user mode this path requires an administrator with workspace access. The existing workspace and credential checks still apply.
+- Enabling this mode affects **all Hapoalim connections marked for manual verification**. Leave it off on installations with Hapoalim history until account identifiers and transaction matching have been reconciled. Changing provider implementations can produce duplicate rows. This change includes no migration or deduplication changes.
+- The browserless route does not fetch the Chromium connector's separate securities snapshot. Scheduled sync continues to skip manual connections.
+- A connection test is a real login if pointed at a bank. A second SMS can authorize device registration. Confirm the purpose in the bank message before proceeding. The worker discards device tokens, so another attempt can require registration again. Cancelling cannot undo an action the bank already accepted.
+
+## Configuration
+
+The flag is off by default. On a reviewed build set the following in the server environment and restart the application. No database migration is required.
+
+```dotenv
+PENNY_SCRAPER_ISOLATION=required
+PENNY_HAPOALIM_SMS=1
+```
+
+In the Hapoalim connection, enable manual two-factor verification. Start a connection test or a manual sync from that workspace. Keep the initiating tab open. The dialog appears only when the connector requests a code. Each prompt has a new ID and a two-minute deadline. Bank deadlines can be shorter. A third prompt fails the attempt. Cancellation stops the worker without falling back to another login.
+
+The in-memory challenge is scoped to the initiating tab, workspace and signed-in administrator where enabled. The tab key is a correlation value, not a substitute for access controls. Reloading loses it. Never log request bodies or forward codes to support. Use the Cancel button to end a prompt. Closing the tab also ends the attempt if the server observes the disconnect, otherwise the timeout applies.
+
+Remove the flag and restart to restore the default connector. This does not reverse imported data or deregister a device.
+
+## Offline verification
+
+Run from a reviewed checkout with installed dependencies and Node 24.
+
+```sh
+node_modules/.bin/vitest run --project unit --project components tests/hapoalim-sms.test.ts tests/components/hapoalim-sms.test.tsx
+```
+
+The unit fixture starts the real worker with a synthetic connector substituted before loading the worker. Component tests use mocked HTTP responses. They cover prompting, isolation, cancellation, stale replies and the existing OTP flow. They do not establish live bank compatibility, registration behavior, transaction parity or a successful production deployment.

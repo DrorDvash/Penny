@@ -517,6 +517,7 @@ function CredentialForm({
         setSavedCredentialId(testId);
       }
       const res = await testBankConnection(info.id, {
+        ...(info.id === "hapoalim" ? { requiresManualTwoFactor } : {}),
         ...(testId != null ? { credentialId: testId } : { credentials }),
       });
       if (res.success) {

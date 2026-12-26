@@ -2186,6 +2186,7 @@
     "twoFaTitle": "Two-factor authentication",
     "twoFaProgrammaticHint": "{bank} sends a one-time SMS code on first sync. We'll save a long-term token so future syncs don't need a fresh code.",
     "twoFaProgrammaticHintHasToken": "You already have a saved token.",
+    "hapoalimSmsHint": "Turn on to enter SMS codes here during a test or manual sync. The bank may ask for another code to register a device. This connection does not sync securities.",
     "twoFaManualHint": "If you have 2FA enabled on {bank}, turn this on so a browser window opens when syncing this account. Solve the challenge in the popup and the sync will continue.",
     "twoFaAccountRequires": "This account requires 2FA",
     "twoFaProgrammaticNote": "Not needed for {bank}. 2FA is handled programmatically.",
@@ -8692,6 +8693,8 @@
     "availableEarlyRetirement": "= Available for early retirement"
   },
   "otpDialog": {
+    "hapoalim": "Bank Hapoalim · Only enter a code you requested. Check whether the message authorizes device registration.",
+    "hapoalimNext": "Bank Hapoalim · A new code is required. If the message refers to device registration, continue only if you want to authorize it.",
     "submitFailed": "Failed to submit code",
     "required": "Verification code required",
     "placeholder": "Enter SMS code",
