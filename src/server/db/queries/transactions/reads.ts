@@ -83,6 +83,10 @@ export function queryTransactions(
     values.push(params.tag);
   }
   if (params.hiddenOnly) conditions.push("t.is_excluded = 1");
+  if (params.cardId !== undefined) {
+    conditions.push("t.account_id = ?");
+    values.push(params.cardId);
+  }
   if (params.accountNumber) {
     conditions.push("t.account_number = ?");
     values.push(params.accountNumber);
@@ -124,7 +128,12 @@ export function queryTransactions(
     .all(...values, limit, offset);
 
   return {
-    transactions: rows.map(mapTransactionRow),
+    transactions: rows.map((row) => {
+      const txn = mapTransactionRow(row);
+      const card = params.cards?.get((row as { account_id: number }).account_id);
+      if (card) txn.card = card;
+      return txn;
+    }),
     total: countRow.total,
   };
 }

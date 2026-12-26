@@ -1,6 +1,7 @@
 import { handle } from "@/server/lib/api-error";
 import { isISODate } from "@penny/core/dates";
-import { safePositiveInt } from "@/server/lib/api-input";
+import { visibleCards } from "@/server/db/queries/transaction-cards";
+import { positiveIdString, safePositiveInt } from "@/server/lib/api-input";
 import { NextResponse } from "next/server";
 import { ownerScopeFromParam } from "@/server/lib/account-owners";
 
@@ -61,7 +62,22 @@ export const GET = handle("transactions", async (request: Request) => {
     .map((v) => safePositiveInt(v))
     .filter((n): n is number => n !== null);
 
+  const ids = searchParams.getAll("cardId");
+  const cardId = positiveIdString(ids[0]);
+  if (ids.length > 1 || (ids.length === 1 && !cardId))
+    return NextResponse.json({ error: "Invalid card id" }, { status: 400 });
+  const hidden = viewerHiddenRows(request, workspaceId);
+  const options =
+    searchParams.get("includeCards") === "1" || cardId
+      ? visibleCards(request, workspaceId, hidden)
+      : undefined;
+  const cards = options && new Map(options.cards.map((card) => [card.id, card]));
+  if (cardId && !cards?.has(cardId))
+    return NextResponse.json({ transactions: [], total: 0, ...options });
+
   const result = queryTransactions(workspaceId, {
+    cards,
+    cardId: cardId ?? undefined,
     from,
     to,
     search: searchParams.get("search") ?? undefined,
@@ -79,8 +95,8 @@ export const GET = handle("transactions", async (request: Request) => {
     owner: ownerScopeFromParam(workspaceId, searchParams.get("owner")),
     hiddenOnly: searchParams.get("hidden") === "1",
     accountNumber: searchParams.get("account")?.slice(0, 40) || undefined,
-    excludeAccountNumbers: viewerHiddenRows(request, workspaceId),
+    excludeAccountNumbers: hidden,
   });
 
-  return NextResponse.json(result);
+  return NextResponse.json({ ...result, ...options });
 });

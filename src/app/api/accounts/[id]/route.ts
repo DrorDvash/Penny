@@ -1,3 +1,5 @@
+import { saveCardNickname } from "@/server/db/queries/transaction-cards";
+
 import { handle } from "@/server/lib/api-error";
 import { NextResponse } from "next/server";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
@@ -12,11 +14,25 @@ const ORIGINS = ["self", "joint", "gift", "inherited", "other"] as const;
 export const PATCH = handle(
   "accounts/[id]",
   async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
-    const workspaceId = getWorkspaceIdFromRequest(request);
     const id = safePositiveInt((await params).id);
     if (id == null) return NextResponse.json({ error: "invalid id" }, { status: 400 });
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
+    const workspaceId = getWorkspaceIdFromRequest(request);
+    if (Object.hasOwn(body, "nickname")) {
+      const { nickname, previousNickname } = body;
+      if (
+        Object.keys(body).length !== 2 ||
+        typeof nickname !== "string" ||
+        typeof previousNickname !== "string" ||
+        nickname.length > 40 ||
+        /[\p{Cc}\p{Cf}]/u.test(nickname) ||
+        nickname.replace(/[^\p{Nd}]/gu, "").length >= 12
+      )
+        return NextResponse.json({ error: "Invalid card nickname" }, { status: 400 });
+      saveCardNickname(request, workspaceId, id, nickname.trim(), previousNickname);
+      return NextResponse.json({ success: true });
+    }
     const current = getAccount(workspaceId, id);
     if (!current) return NextResponse.json({ error: "not found" }, { status: 404 });
     const share =

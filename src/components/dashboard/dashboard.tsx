@@ -123,7 +123,15 @@ export function Dashboard({ children }: { children?: ReactNode }) {
   const recent = useQuery({
     queryKey: ["transactions", "budget-recent", from, to],
     queryFn: () =>
-      getTransactions({ from, to, limit: 5, sort: "date", order: "desc", kind: "all" }),
+      getTransactions({
+        includeCards: "1",
+        from,
+        to,
+        limit: 5,
+        sort: "date",
+        order: "desc",
+        kind: "all",
+      }),
   });
   const banks = useQuery({ queryKey: ["integrations"], queryFn: listIntegrations });
 

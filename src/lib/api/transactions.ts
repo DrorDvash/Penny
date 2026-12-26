@@ -1,4 +1,4 @@
-import type { TransactionWithCategory } from "../types";
+import type { TransactionCard, TransactionWithCategory } from "../types";
 import { ApiError, apiFetch, fetchJSON, friendlyError, jsonBody, jsonInit } from "./core";
 
 export type TransactionKindFilter = "expense" | "income" | "transfer" | "all";
@@ -53,6 +53,8 @@ export function getTransactions(params: {
   hidden?: string;
   /** One bank account or card, by its account number. */
   account?: string;
+  includeCards?: "1";
+  cardId?: number;
 }) {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -63,8 +65,18 @@ export function getTransactions(params: {
     }
     searchParams.set(key, String(value));
   });
-  return fetchJSON<{ transactions: TransactionWithCategory[]; total: number }>(
-    `/api/transactions?${searchParams}`,
+  return fetchJSON<{
+    transactions: TransactionWithCategory[];
+    total: number;
+    cards?: TransactionCard[];
+    canEditCards?: boolean;
+  }>(`/api/transactions?${searchParams}`);
+}
+
+export function renameTransactionCard(card: TransactionCard, nickname: string) {
+  return fetchJSON<{ success: true }>(
+    `/api/accounts/${card.id}`,
+    jsonInit("PATCH", { nickname, previousNickname: card.nickname }),
   );
 }
 

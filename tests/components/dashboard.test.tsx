@@ -88,6 +88,7 @@ const recent = {
   chargedAmount: -42,
   chargedCurrency: "ILS",
   description: "Coffee",
+  card: { id: 7, provider: "max", last4: "0123", nickname: "Travel", currency: "ILS" },
   memo: null,
   type: "normal",
   status: "completed",
@@ -227,6 +228,8 @@ describe("Dashboard", () => {
     expect(screen.getByText("dashboard.stripBudget")).toBeInTheDocument();
     expect(screen.getByText("dashboard.stripSpent")).toBeInTheDocument();
     expect(screen.getByText("Coffee")).toBeInTheDocument();
+    expect(screen.getByText("•••• 0123")).toHaveAttribute("dir", "ltr");
+    expect(screen.getByText("Travel")).toBeInTheDocument();
     expect(screen.getByText("studioCopy.distribution")).toBeInTheDocument();
     expect(screen.getByText("studioCopy.journey")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "budgetTable.caption" })).toBeInTheDocument();
