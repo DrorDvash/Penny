@@ -1,5 +1,6 @@
 "use client";
 
+import { CardBadge } from "@/components/transactions/card-badge";
 import Link from "next/link";
 import { ArrowUpLeft, ArrowDownLeft, ArrowLeftRight, ReceiptText } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -64,6 +65,7 @@ export function StudioTransactions({
                 </span>
                 <span className="studio-recent-main">
                   <bdi className="studio-recent-name">{transaction.description}</bdi>
+                  {transaction.card && <CardBadge card={transaction.card} />}
                   <span className="studio-recent-meta">
                     <span>{category}</span>
                     <span aria-hidden="true">·</span>

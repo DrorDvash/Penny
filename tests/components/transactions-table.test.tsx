@@ -1,3 +1,4 @@
+import { CardFilter } from "@/components/transactions/card-filter";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -996,5 +997,64 @@ describe("TransactionsTable", () => {
     await screen.findByText("transactions.emptyNoData");
 
     await expectNoSeriousA11yViolations(container);
+  });
+});
+
+describe("card details", () => {
+  const card = { id: 42, provider: "max", currency: "ILS", nickname: "נסיעות", last4: "0023" };
+  it("keeps the digits left-to-right, shows the nickname, and clears a card-only filter", async () => {
+    const user = userEvent.setup();
+    writeFetch();
+    const clear = vi.fn();
+    renderWithQuery(
+      <TransactionsTable
+        {...baseProps}
+        transactions={[makeTxn({ card })]}
+        total={1}
+        cardId={card.id}
+        onClearCard={clear}
+      />,
+    );
+    expect(await screen.findByText("•••• 0023")).toHaveAttribute("dir", "ltr");
+    expect(screen.getByText(card.nickname)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "transactions.filterClear" }));
+    expect(clear).toHaveBeenCalled();
+  });
+  it("lets a viewer pick the right ID without offering an edit", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    renderWithQuery(
+      <CardFilter
+        cards={[card, { ...card, id: 43, provider: "cal" }]}
+        value={42}
+        canEdit={false}
+        onChange={change}
+      />,
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "transactions.filterCard" });
+    await user.selectOptions(select, "43");
+    expect(change).toHaveBeenCalledWith(43);
+    await user.selectOptions(select, "");
+    expect(change).toHaveBeenLastCalledWith(undefined);
+  });
+  it("sends the original nickname with the new one for a keyboard edit", async () => {
+    const user = userEvent.setup();
+    const fetch = writeFetch();
+    renderWithQuery(<CardFilter cards={[card]} value={42} canEdit onChange={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "transactions.cardNickname" }));
+    const field = await screen.findByRole("textbox", { name: "transactions.cardNickname" });
+    expect(field).toHaveValue(card.nickname);
+    await user.clear(field);
+    await user.type(field, "Travel{Enter}");
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/accounts/42",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ nickname: "Travel", previousNickname: card.nickname }),
+        }),
+      ),
+    );
   });
 });

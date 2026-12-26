@@ -1,5 +1,6 @@
 "use client";
 
+import { CardBadge } from "@/components/transactions/card-badge";
 import Link from "next/link";
 import { MerchantMark } from "@/components/transactions/merchant-mark";
 import { useState } from "react";
@@ -284,7 +285,13 @@ function AccountTransactions({ asset }: { asset: Asset }) {
   const q = useQuery({
     queryKey: ["transactions", "account", asset.accountNumber],
     queryFn: () =>
-      getTransactions({ account: asset.accountNumber, limit: 30, sort: "date", order: "desc" }),
+      getTransactions({
+        includeCards: "1",
+        account: asset.accountNumber,
+        limit: 30,
+        sort: "date",
+        order: "desc",
+      }),
     enabled: !!asset.accountNumber,
   });
   const fmt = (n: number, cur: string | null) =>
@@ -330,6 +337,7 @@ function AccountTransactions({ asset }: { asset: Asset }) {
                 >
                   {r.description}
                 </span>
+                {r.card && <CardBadge card={r.card} />}
               </span>
               <span className="text-end">
                 <bdi

@@ -1,4 +1,5 @@
 "use client";
+import { CardFilter } from "./card-filter";
 import { TransactionViews } from "./transaction-views";
 import { UpcomingCharges } from "./upcoming-charges";
 
@@ -74,6 +75,7 @@ export function TransactionsPage() {
     const id = Number(params.get("category"));
     return params.has("category") && Number.isInteger(id) && id >= 0 ? [id] : [];
   });
+  const [cardId, setCardId] = useState<number>();
   const [accountFilter, setAccountFilter] = useState<number[]>([]);
   const [page, setPage] = useState(0);
   const [kind, setKind] = useState<TransactionKindFilter>("all");
@@ -146,6 +148,7 @@ export function TransactionsPage() {
       search,
       categoryFilter,
       accountFilter,
+      cardId,
       page,
       kind,
       sortField,
@@ -162,6 +165,8 @@ export function TransactionsPage() {
         to,
         search: search || undefined,
         categoryIds: expandedCategoryIds,
+        includeCards: "1",
+        cardId,
         credentialIds: accountFilter.length > 0 ? accountFilter : undefined,
         limit: 50,
         offset: page * 50,
@@ -213,6 +218,7 @@ export function TransactionsPage() {
     !search &&
     !categoryFilter.length &&
     !accountFilter.length &&
+    !cardId &&
     !tagFilter &&
     kind === "all";
   // The table carries the desktop "+" button; keep one in the header when it is not shown.
@@ -365,6 +371,8 @@ export function TransactionsPage() {
         ) : (
           <>
             <TransactionsTable
+              cardId={cardId}
+              onClearCard={() => setCardId(undefined)}
               kindFilter={
                 <Segmented
                   variant="track"
@@ -381,6 +389,18 @@ export function TransactionsPage() {
               }
               toolbarExtra={
                 <>
+                  <CardFilter
+                    cards={transactionsQuery.data?.cards ?? []}
+                    canEdit={
+                      transactionsQuery.data?.canEditCards === true &&
+                      !transactionsQuery.isPlaceholderData
+                    }
+                    value={cardId}
+                    onChange={(id) => {
+                      setCardId(id);
+                      setPage(0);
+                    }}
+                  />
                   {members.length >= 2 && (
                     <select
                       aria-label={tOwner("filter")}

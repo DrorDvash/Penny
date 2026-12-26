@@ -2,7 +2,7 @@ import "server-only";
 
 import { computeDedupHash } from "../../../lib/dedup";
 import { BANK_PROVIDERS } from "@/lib/types";
-import type { TransactionWithCategory } from "@/lib/types";
+import type { TransactionCard, TransactionWithCategory } from "@/lib/types";
 import { isTransactionSortField, TRANSACTION_SORT_SQL } from "@/lib/transaction-sort";
 import { getDb } from "../../index";
 
@@ -96,6 +96,8 @@ export interface QueryParams {
   hiddenOnly?: boolean;
   /** Only one bank account or card (its account number), for the account page. */
   accountNumber?: string;
+  cardId?: number;
+  cards?: ReadonlyMap<number, TransactionCard>;
   /** Review inbox: flagged by AI, or an expense/income with no category yet. */
   needsReview?: boolean;
   /** Only rows carrying this tag. */

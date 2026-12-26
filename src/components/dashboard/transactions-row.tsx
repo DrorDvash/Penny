@@ -1,5 +1,6 @@
 "use client";
 
+import { CardBadge } from "@/components/transactions/card-badge";
 import { MerchantMark } from "@/components/transactions/merchant-mark";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { merchantMark } from "@/lib/merchant-mark";
@@ -246,6 +247,7 @@ export function TransactionsRow({
                 {txn.accountLabel?.trim() ||
                   translateProviderName(txn.provider, txn.provider, tBanks)}
               </span>
+              {txn.card && <CardBadge card={txn.card} />}
               {txn.type === "installments" && txn.installmentNumber && txn.installmentTotal && (
                 <>
                   <span aria-hidden>·</span>
