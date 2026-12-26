@@ -43,7 +43,7 @@ beforeAll(async () => {
     return id;
   }
   card = add("fixture-0023");
-  twin = add("0023", "cal");
+  twin = add("second-0023"); // Same provider and ending, distinct account.
   bank = add("9944", "leumi", "bank");
   secret = add("9911");
   totals = add("9922");
@@ -107,7 +107,9 @@ it("filters by account before pagination and keeps both identical expenses", asy
     nickname: "",
   });
   expect(page.cards).toHaveLength(2);
-  expect(page.cards).toContainEqual(expect.objectContaining({ id: twin, last4: "0023" }));
+  expect(page.cards).toContainEqual(
+    expect.objectContaining({ id: twin, provider: "max", last4: "0023" }),
+  );
   expect((await (await get("cardId=" + card + "&provider=cal")).json()).total).toBe(0);
   expect((await (await get("provider=leumi")).json()).transactions[0].card).toBeUndefined();
 });

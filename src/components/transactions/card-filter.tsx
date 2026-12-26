@@ -16,6 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/core";
 import { renameTransactionCard } from "@/lib/api/transactions";
 import { translateProviderName } from "@/lib/i18n-data";
 import type { TransactionCard } from "@/lib/types";
@@ -75,13 +76,21 @@ function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [previous, setPrevious] = useState(card.nickname);
+  const [draft, setDraft] = useState(card.nickname);
+  function loadNickname() {
+    setPrevious(card.nickname);
+    setDraft(card.nickname);
+    setConflict(false);
+  }
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!saving) {
-          if (next) setPrevious(card.nickname);
+          if (next) loadNickname();
           setOpen(next);
         }
       }}
@@ -101,17 +110,23 @@ function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
           className="space-y-4"
           onSubmit={async (event) => {
             event.preventDefault();
-            const nickname = String(new FormData(event.currentTarget).get("nickname") ?? "").trim();
+            if (saving || conflict) return;
+            const nickname = draft.trim();
             setSaving(true);
             try {
               await renameTransactionCard({ ...card, nickname: previous }, nickname);
               setOpen(false);
               toast.success(c("saved"));
-            } catch {
-              toast.error(c("saveFailed"));
+              void qc.invalidateQueries({ queryKey: ["transactions"] });
+            } catch (error) {
+              if (error instanceof ApiError && error.status === 409) {
+                setConflict(true);
+                await qc.invalidateQueries({ queryKey: ["transactions"] });
+              } else {
+                toast.error(c("saveFailed"));
+              }
             } finally {
               setSaving(false);
-              void qc.invalidateQueries({ queryKey: ["transactions"] });
             }
           }}
         >
@@ -119,15 +134,25 @@ function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
             dir="auto"
             name="nickname"
             aria-label={t("cardNickname")}
-            defaultValue={previous}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            readOnly={saving || conflict}
             maxLength={40}
           />
           <p className="text-sm text-muted-foreground">{t("cardNicknameHint")}</p>
+          {conflict && (
+            <div className="space-y-2">
+              <p role="alert">{t("cardNicknameConflict")}</p>
+              <Button type="button" variant="outline" disabled={saving} onClick={loadNickname}>
+                {t("reloadNickname")}
+              </Button>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>
               {c("cancel")}
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || conflict}>
               {c("save")}
             </Button>
           </DialogFooter>

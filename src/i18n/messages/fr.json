@@ -671,6 +671,8 @@
     "allCards": "Toutes les cartes",
     "cardNickname": "Nom de la carte",
     "cardNicknameHint": "Ce nom est visible par les personnes qui ont accès à cette carte. Laissez le champ vide pour le supprimer.",
+    "cardNicknameConflict": "Le nom de la carte a changé pendant la modification. Chargez le nom actuel avant de réessayer.",
+    "reloadNickname": "Charger le nom actuel",
     "filterAccount": "Compte",
     "filterCategory": "Catégorie",
     "filterAny": "Tous",
