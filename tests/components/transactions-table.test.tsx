@@ -1038,7 +1038,7 @@ describe("card details", () => {
     const change = vi.fn();
     renderWithQuery(
       <CardFilter
-        cards={[card, { ...card, id: 43, provider: "cal" }]}
+        cards={[card, { ...card, id: 43, nickname: "Business" }]}
         value={42}
         canEdit={false}
         onChange={change}
@@ -1048,6 +1048,8 @@ describe("card details", () => {
     const select = screen.getByRole("combobox", { name: "transactions.filterCard" });
     expect(select).not.toHaveTextContent("••••");
     expect(select).toHaveTextContent("0023");
+    expect(select).toHaveTextContent("Business");
+    expect(select).toHaveTextContent(card.nickname);
     await user.selectOptions(select, "43");
     expect(change).toHaveBeenCalledWith(43);
     await user.selectOptions(select, "");

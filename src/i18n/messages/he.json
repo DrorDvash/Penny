@@ -648,6 +648,8 @@
     "allCards": "כל הכרטיסים",
     "cardNickname": "כינוי לכרטיס",
     "cardNicknameHint": "הכינוי יוצג למי שיכול לראות את הכרטיס. להסרת הכינוי השאירו את השדה ריק.",
+    "cardNicknameConflict": "הכינוי השתנה בזמן העריכה. טענו את הכינוי העדכני לפני שמירה נוספת.",
+    "reloadNickname": "טעינת הכינוי העדכני",
     "filterAccount": "חשבון",
     "filterCategory": "קטגוריה",
     "filterAny": "הכל",
