@@ -228,7 +228,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("dashboard.stripBudget")).toBeInTheDocument();
     expect(screen.getByText("dashboard.stripSpent")).toBeInTheDocument();
     expect(screen.getByText("Coffee")).toBeInTheDocument();
-    expect(screen.getByText("•••• 0123")).toHaveAttribute("dir", "ltr");
+    expect(screen.getByText("0123")).toHaveAttribute("dir", "ltr");
     expect(screen.getByText("Travel")).toBeInTheDocument();
     expect(screen.getByText("studioCopy.distribution")).toBeInTheDocument();
     expect(screen.getByText("studioCopy.journey")).toBeInTheDocument();

@@ -9,7 +9,7 @@ export function CardBadge({ card }: { card: TransactionCard }) {
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 self-start rounded-md bg-muted px-1.5 py-0.5 text-footnote text-muted-foreground">
       {card.last4 && (
         <bdi dir="ltr" className="shrink-0 tabular-nums">
-          •••• {card.last4}
+          {card.last4}
         </bdi>
       )}
       <bdi className="truncate" title={name}>

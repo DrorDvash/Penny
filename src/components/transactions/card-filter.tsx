@@ -38,7 +38,7 @@ export function CardFilter({
   const label = (card: TransactionCard) =>
     [
       translateProviderName(card.provider, card.provider, banks),
-      card.last4 ? `\u2066•••• ${card.last4}\u2069` : `#${card.id}`,
+      card.last4 ? `\u2066${card.last4}\u2069` : `#${card.id}`,
       card.currency,
       card.nickname,
     ]
