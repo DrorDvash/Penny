@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: transaction totals, merchant criteria and Hapoalim device notices",
+  "scope": "app: amount search and zero charge labels",
   "reviewedAt": "2026-12-27",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "80e15907eafe8c4af7d4f7b33925e229a03aa6b562e9b4f3091d18a2b9d63cab",
+    "app": "8949bb91145203bf6c19ac9a206e7eda2ec1634765231081f08e96c6834877a4",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

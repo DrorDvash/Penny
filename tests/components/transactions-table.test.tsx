@@ -394,7 +394,13 @@ describe("TransactionsTable", () => {
     );
 
     await user.click(screen.getByTitle(/^transactions\.filterCategory:/));
-    await user.click(await screen.findByRole("checkbox", { name: /Salary/ }));
+    const option = await screen.findByRole("checkbox", { name: /Salary/ });
+    // The multi-filter owns the scrollport. A nested overscroll-contain traps the wheel.
+    const list = option.closest("[aria-live=polite]");
+    expect(list).toBeTruthy();
+    expect(list).not.toHaveClass("overscroll-contain");
+    expect(list?.parentElement).toHaveClass("overflow-y-auto");
+    await user.click(option);
     expect(onCategoryFilterChange).toHaveBeenCalled();
 
     await user.click(screen.getByTitle(/^transactions\.filterAccount:/));
@@ -1074,4 +1080,29 @@ describe("card details", () => {
       ),
     );
   });
+});
+
+it("shows the original amount separately when a card currently reports a zero charge", () => {
+  const rows = [
+    makeTxn({
+      id: 411,
+      status: "pending",
+      provider: "max",
+      chargedAmount: 0,
+      originalAmount: -67.89,
+    }),
+    makeTxn({ id: 412, status: "completed", provider: "max", chargedAmount: 0, originalAmount: 0 }),
+  ];
+  renderWithQuery(
+    <TransactionsTable
+      {...baseProps}
+      transactions={rows}
+      total={2}
+      categories={categories}
+      integrations={integrations}
+    />,
+  );
+  expect(screen.getByText("transactions.pendingCharge")).toBeVisible();
+  expect(screen.getByText("transactions.zeroCharge")).toBeVisible();
+  expect(screen.getByText(/67\.89/)).toBeVisible();
 });

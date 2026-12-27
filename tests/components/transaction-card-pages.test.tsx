@@ -221,6 +221,13 @@ it("offers income categories in All and separates result and selection totals", 
     "7.75",
   );
   expect(requests.at(-1)?.get("includeTotals")).toBe("1");
+  const summary = within(screen.getByRole("group", { name: "transactions.filterTotals" }));
+  expect(summary.getByText("transactions.sumIncome").nextElementSibling).toHaveClass(
+    "text-status-on-track",
+  );
+  expect(summary.getByText("transactions.sumNet").nextElementSibling).toHaveClass(
+    "text-status-on-track",
+  );
   await user.click(screen.getAllByLabelText("transactions.selectRow")[0]);
   expect(screen.getByRole("group", { name: "transactions.selectionTotals" })).toHaveTextContent(
     "4.01",

@@ -14,6 +14,11 @@ function amount(minor: string, currency: string, locale: string) {
   }).format(decimal as `${number}`);
 }
 
+function amountTone(key: "income" | "expense" | "net", minor: string) {
+  if (key === "expense" || minor === "0") return "";
+  return minor.startsWith("-") ? "text-expense" : "text-status-on-track";
+}
+
 export function ChargeTotals({
   totals,
   selected = false,
@@ -36,7 +41,7 @@ export function ChargeTotals({
               <dt className="text-footnote text-muted-foreground">
                 {key === "net" ? t("sumNet") : key === "income" ? t("sumIncome") : t("sumExpenses")}
               </dt>
-              <dd className="font-semibold" data-money>
+              <dd className={`font-semibold ${amountTone(key, unit[key])}`} data-money>
                 <bdi dir="ltr">{amount(unit[key], unit.currency, locale)}</bdi>
               </dd>
             </div>

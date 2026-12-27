@@ -18,6 +18,29 @@ import {
   type QueryParams,
 } from "./shared";
 
+// SQLite compares the bound decimal text with the numeric charge column.
+// Plain numbers also retain legacy description and memo matches.
+function amountSearch(input: string) {
+  const value = input
+    .replace(/[\u200e\u200f\u2066-\u2069]/g, "")
+    .replace("−", "-")
+    .trim();
+  if (value.length > 48) return;
+  const m = /^(=)?\s*([+-]?)\s*(₪?)\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(₪?)$/.exec(value);
+  if (!m || (m[3] && m[6])) return;
+  const amount = m[4].replaceAll(",", "") + (m[5] ?? "");
+  const ils = !!(m[3] || m[6]);
+  return {
+    only: !!(m[1] || m[2] || ils),
+    sql:
+      "(" +
+      (ils ? billedUnit("t.") + " = 'ILS' AND " : "") +
+      (m[2] ? "t.charged_amount = ?" : "t.charged_amount IN (?,?)") +
+      ")",
+    values: m[2] ? [m[2] + amount] : [amount, "-" + amount],
+  };
+}
+
 export function queryTransactions(
   workspaceId: number,
   params: QueryParams,
@@ -46,9 +69,17 @@ export function queryTransactions(
   if (params.search) {
     // A literal % or _ typed into the search box must not behave as a wildcard.
     const escaped = params.search.replace(/[\\%_]/g, (c) => `\\${c}`);
-    conditions.push("(t.description LIKE ? ESCAPE '\\' OR t.memo LIKE ? ESCAPE '\\')");
-    const term = `%${escaped}%`;
-    values.push(term, term);
+    const amount = amountSearch(params.search);
+    const alternatives: string[] = [];
+    if (!amount?.only) {
+      alternatives.push("t.description LIKE ? ESCAPE '\\' OR t.memo LIKE ? ESCAPE '\\'");
+      values.push(`%${escaped}%`, `%${escaped}%`);
+    }
+    if (amount) {
+      alternatives.push(amount.sql);
+      values.push(...amount.values);
+    }
+    conditions.push("(" + alternatives.join(" OR ") + ")");
   }
   if (params.categoryIds && params.categoryIds.length > 0) {
     const placeholders = params.categoryIds.map(() => "?").join(",");

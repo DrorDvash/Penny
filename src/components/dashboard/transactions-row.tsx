@@ -85,6 +85,10 @@ export function TransactionsRow({
     currency === txn.originalCurrency
       ? null
       : foreignAmount(txn.originalAmount, txn.originalCurrency, locale);
+  const zeroCharge = txn.chargedAmount === 0 && txn.kind === "expense";
+  const originalUnit = rowCurrency({ originalCurrency: txn.originalCurrency });
+  const originalOnly =
+    zeroCharge && txn.originalAmount !== 0 && originalUnit !== "XXX" && originalUnit.length === 3;
   const categoryKind: Kind = isIncome ? "income" : "expense";
   const categoryName = txn.categoryName
     ? translateCategoryName(txn.categoryName, tCat)
@@ -294,8 +298,22 @@ export function TransactionsRow({
         className={cn("px-2 text-end text-sm font-medium tabular-nums", amountTone)}
       >
         <bdi>{amount}</bdi>
-        {foreign && (
-          <bdi className="block text-xs font-normal text-muted-foreground">{foreign}</bdi>
+        {zeroCharge && (
+          <span className="block text-xs font-normal text-muted-foreground">
+            {t(txn.status === "pending" ? "pendingCharge" : "zeroCharge")}
+          </span>
+        )}
+        {originalOnly ? (
+          <span className="block text-xs font-normal text-muted-foreground">
+            {t("originalCharge")}{" "}
+            <bdi>
+              {formatMoney(txn.originalAmount, { locale, currency: originalUnit, digits: 2 })}
+            </bdi>
+          </span>
+        ) : (
+          foreign && (
+            <bdi className="block text-xs font-normal text-muted-foreground">{foreign}</bdi>
+          )
         )}
       </TableCell>
       <TableCell className="w-10 rounded-e-2xl px-0 text-end">

@@ -753,3 +753,24 @@ it("counts only the filtered allocation and personal share, including a second p
   });
   expect(r.totals?.amounts[0].net).toBe("-240");
 });
+
+it("matches exact billed amounts, direction and ILS while preserving text search", () => {
+  const base = { account: "amount-filter", date: "2025-03-09", description: "Synthetic example" };
+  const debit = insert({ ...base, amount: -1234.56 });
+  const credit = insert({ ...base, amount: 1234.56 });
+  const fx = insert({ ...base, amount: -1234.56 });
+  db.prepare("update transactions set charged_currency='USD' where id=?").run(fx);
+  insert({ ...base, amount: 1234.57 });
+  const text = insert({ ...base, amount: 1, description: "Ref 1234.56" });
+  const find = (search: string) =>
+    t
+      .queryTransactions(ws, { accountNumber: base.account, search, limit: 50 })
+      .transactions.map((x) => x.id)
+      .sort();
+  expect(find("1234.56")).toEqual([text, debit, credit, fx].sort());
+  expect(find("=1,234.56")).toEqual([debit, credit, fx].sort());
+  expect(find("−₪1,234.56")).toEqual([debit]);
+  expect(find("+1234.56")).toEqual([credit]);
+  expect(find("=1234.5")).toEqual([]);
+  expect(find("Ref 1234.56")).toEqual([text]);
+});
