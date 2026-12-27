@@ -37,6 +37,7 @@ export function getTransactionsSummary(params: {
 export function getTransactions(params: {
   from?: string;
   to?: string;
+  currency?: string;
   search?: string;
   category?: number;
   categoryIds?: number[];

@@ -37,6 +37,13 @@ export const GET = handle("transactions", async (request: Request) => {
   if ((from !== undefined && !isISODate(from)) || (to !== undefined && !isISODate(to))) {
     return NextResponse.json({ error: "from and to must be YYYY-MM-DD" }, { status: 400 });
   }
+  const currency = searchParams.get("currency")?.trim().toUpperCase();
+  if (
+    (from && to && from > to) ||
+    searchParams.getAll("currency").length > 1 ||
+    (currency !== undefined && !/^[A-Z]{3,5}$/.test(currency))
+  )
+    return NextResponse.json({ error: "Invalid date range or currency" }, { status: 400 });
   const categoryRaw = searchParams.get("category");
   let category: number | undefined;
   if (categoryRaw !== null) {
@@ -77,6 +84,7 @@ export const GET = handle("transactions", async (request: Request) => {
 
   const result = queryTransactions(workspaceId, {
     cards,
+    currency,
     cardId: cardId ?? undefined,
     from,
     to,

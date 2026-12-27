@@ -51,3 +51,12 @@ describe("legacy transactions query validation", () => {
     );
   });
 });
+
+it("accepts one currency and rejects ambiguous currency and reversed ranges", async () => {
+  for (const q of ["from=2026-03-01&to=2026-02-01", "currency=%25", "currency=USD&currency=EUR"])
+    expect((await GET(new Request("http://test.local/api/transactions?" + q))).status).toBe(400);
+  expect((await GET(new Request("http://test.local/api/transactions?currency=usd"))).status).toBe(
+    200,
+  );
+  expect(query).toHaveBeenLastCalledWith(1, expect.objectContaining({ currency: "USD" }));
+});

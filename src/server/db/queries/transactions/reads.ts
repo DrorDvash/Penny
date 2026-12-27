@@ -1,4 +1,5 @@
 import "server-only";
+import { PURCHASE_CURRENCY } from "./metadata";
 
 import { roundSums } from "@/lib/money";
 import type { TransactionWithCategory } from "@/lib/types";
@@ -33,6 +34,10 @@ export function queryTransactions(
   if (params.to) {
     conditions.push("t.date <= ?");
     values.push(params.to);
+  }
+  if (params.currency) {
+    conditions.push(`${PURCHASE_CURRENCY} = ?`);
+    values.push(params.currency);
   }
   if (params.search) {
     // A literal % or _ typed into the search box must not behave as a wildcard.

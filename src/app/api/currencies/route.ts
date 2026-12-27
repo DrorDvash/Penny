@@ -1,3 +1,4 @@
+import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { handle } from "@/server/lib/api-error";
 import { addDays, israelToday } from "@/server/lib/date-utils";
 import { NextResponse } from "next/server";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
  * `baseRate` is ILS per one base unit, for the display layer. A missing rate stays null.
  */
 export const GET = handle("currencies", async (request: Request) => {
-  const usage = getCurrencyUsage(getWorkspaceIdFromRequest(request));
+  const ws = getWorkspaceIdFromRequest(request);
+  const usage = getCurrencyUsage(ws, viewerHiddenRows(request, ws));
   const today = israelToday();
   const base = (getGlobalSetting("base_currency") ?? "ILS").toUpperCase();
   const rates = await dailyRates([...new Set([...usage.map((u) => u.currency), base])], today);

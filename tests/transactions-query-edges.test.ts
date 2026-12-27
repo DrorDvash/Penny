@@ -662,3 +662,36 @@ describe("cash, settle and trash", () => {
     expect(t.getChildRows(ws, from, to).length).toBeGreaterThan(0);
   });
 });
+
+it("filters original FX purchases across month boundaries without matching only a billing currency", () => {
+  const a = insert({
+    account: "fixture-fx",
+    date: "2024-12-31",
+    amount: -40,
+    description: "Cafe sample",
+  });
+  const b = insert({
+    account: "fixture-fx",
+    date: "2025-01-01",
+    amount: -30,
+    description: "Cafe sample",
+  });
+  const c = insert({
+    account: "fixture-fx",
+    date: "2025-01-02",
+    amount: -1,
+    description: "Cafe sample",
+  });
+  db.prepare(
+    "UPDATE transactions SET original_currency=' usd ',charged_currency='ILS' WHERE id IN (?,?)",
+  ).run(a, b);
+  db.prepare(
+    "UPDATE transactions SET original_currency='EUR',charged_currency='USD' WHERE id=?",
+  ).run(c);
+  const filter = { from: "2024-12-31", to: "2025-01-02", currency: "USD" };
+  expect(t.queryTransactions(ws, filter).transactions.map((r) => r.id)).toEqual([b, a]);
+  expect(t.queryTransactions(ws, { ...filter, excludeAccountNumbers: ["fixture-fx"] }).total).toBe(
+    0,
+  );
+  expect(t.queryTransactions(ws, { ...filter, limit: 1, offset: 1 }).transactions[0].id).toBe(a);
+});
