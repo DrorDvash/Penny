@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  EXTERNAL_BANK,
   addDays,
   monthDay,
   projectAccounts,
@@ -98,11 +99,24 @@ function savedMapping(workspaceId: number, banks: Set<string>): Record<string, s
       unknown
     >;
     return Object.fromEntries(
-      Object.entries(raw).filter(([, v]) => typeof v === "string" && banks.has(v)),
+      Object.entries(raw).filter(
+        ([, v]) => typeof v === "string" && (v === EXTERNAL_BANK || banks.has(v)),
+      ),
     ) as Record<string, string>;
   } catch {
     return {};
   }
+}
+
+export function externallyPaidCards(ws: number) {
+  const saved = savedMapping(ws, new Set());
+  const external = new Set(Object.keys(saved));
+  if (external.size) {
+    const cards = cardAccounts(ws);
+    for (const number of external)
+      if (cards.filter((c) => c.account === number).length !== 1) external.delete(number);
+  }
+  return external;
 }
 
 export function saveCardBankMapping(
@@ -111,9 +125,9 @@ export function saveCardBankMapping(
   bank: string | null,
 ): boolean {
   const banks = new Set(bankAccounts(workspaceId).map((b) => b.account));
-  if (bank !== null && !banks.has(bank)) return false;
-  const cards = new Set(cardAccounts(workspaceId).map((c) => c.account));
-  if (!cards.has(card)) return false;
+  if (bank !== null && bank !== EXTERNAL_BANK && !banks.has(bank)) return false;
+  // Forecast data is keyed by account number. Never silently edit two issuers at once.
+  if (cardAccounts(workspaceId).filter((c) => c.account === card).length !== 1) return false;
   const next = savedMapping(workspaceId, banks);
   if (bank === null) delete next[card];
   else next[card] = bank;
@@ -162,7 +176,11 @@ function cardBankLinks(
   }
 
   return cards.map((card) => {
-    const chosen = saved[card.account];
+    const chosen =
+      Object.hasOwn(saved, card.account) &&
+      cards.filter((c) => c.account === card.account).length === 1
+        ? saved[card.account]
+        : undefined;
     if (chosen) return { card: card.account, cardName: card.name, bank: chosen, inferred: false };
     const perBank = counts.get(card.account) ?? new Map<string, number>();
     const [best] = [...perBank.entries()].sort((a, b) => b[1] - a[1]);
@@ -306,7 +324,7 @@ export function buildAccountsForecast(
     cards: insights.cards,
     series: insights.series,
     installments: insights.installments,
-  });
+  }).filter((b) => !b.account || bankOf.get(b.account) !== EXTERNAL_BANK);
   // A bill dated today is still due unless a same-amount bank transfer already paid it.
   const outgoingToday = (
     getDb()
@@ -358,7 +376,7 @@ export function buildAccountsForecast(
           ? p.account
           : primary?.account
         : (bankOf.get(p.account) ?? primary?.account);
-    if (!account) continue;
+    if (!account || account === EXTERNAL_BANK) continue;
     // A date that passed without the row arriving is still expected, from tomorrow.
     const date = p.chargeDate < tomorrow ? tomorrow : p.chargeDate;
     if (date > horizonEnd) continue;
