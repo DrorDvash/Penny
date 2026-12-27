@@ -89,6 +89,15 @@ export function SimpleHomeHero({
         <SyncLine run={run} />
       </div>
       <HeroActions review={review} />
+      {cf.pendingCount || cf.otherCurrencyCount || cf.incompleteCount ? (
+        <p role="status" className="mx-auto mt-3 max-w-md text-footnote text-muted-foreground">
+          {t("outsideTotals", {
+            pending: cf.pendingCount,
+            fx: cf.otherCurrencyCount,
+            incomplete: cf.incompleteCount,
+          })}
+        </p>
+      ) : null}
       <div className="mx-auto mt-7 max-w-md">
         {hasEstimate ? (
           <>

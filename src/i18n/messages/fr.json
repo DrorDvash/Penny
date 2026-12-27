@@ -440,6 +440,7 @@
       "menuSettings": "Paramètres",
       "toAdvanced": "Passer à la vue avancée",
       "spendingRing": "Dépenses",
+      "outsideTotals": "Hors totaux réalisés · en attente {pending} · facturées en devises {fx} · incomplètes {incomplete}",
       "spentForecast": "Dépenses à ce jour / estimation mensuelle",
       "spentSoFar": "Dépensé à ce jour",
       "loadFailed": "Impossible de charger ce mois.",

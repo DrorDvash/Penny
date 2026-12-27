@@ -1,3 +1,5 @@
+import { parseMoneyToMinor } from "./money-contract";
+import { rowCurrency } from "./transaction-period";
 import type { Budget, Category, OverviewPayload, TransactionWithCategory } from "@/lib/types";
 
 /** The cash-flow month `offset` months back that starts on `startDay` (1 = calendar month). */
@@ -30,6 +32,14 @@ interface Line {
   spent: number;
   expected: number;
   items: Item[];
+}
+
+// All addition and subtraction use integer agorot. The view model exposes
+// major units for the existing formatters, including totals above a single charge limit.
+const cents = (value: number) => parseMoneyToMinor(String(value));
+function money(minor: number) {
+  if (!Number.isSafeInteger(minor)) throw new RangeError("Unsafe cash flow total");
+  return minor / 100;
 }
 
 const item = (t: TransactionWithCategory, amount = t.chargedAmount): Item => ({
@@ -117,33 +127,31 @@ export function buildCashflow(
   // Every expense leaf with an expectation gets its line, even with nothing spent yet.
   for (const c of categories) {
     if (c.kind !== "expense" || parents.has(c.id)) continue;
-    const e = expectedOf(c.id);
+    const e = cents(expectedOf(c.id));
     if (e > 0 || c.budgetMode === "budgeted") {
       lineFor(c).expected += e;
       seen.add(c.id);
     }
   }
 
-  /** Books `amount` (negative = money out) of `t` on category `categoryId`. */
-  const book = (t: TransactionWithCategory, categoryId: number | null, amount: number) => {
-    const c = categoryId != null ? cat.get(categoryId) : undefined;
-    if (amount > 0 && c?.kind !== "expense") {
-      income.received += amount;
-      (c?.costType === "fixed" ? income.fixed : income.variable).push(item(t, amount));
-      return;
-    }
-    const l = lineFor(c);
-    if (c && !seen.has(c.id) && !parents.has(c.id)) {
-      l.expected += expectedOf(c.id);
-      seen.add(c.id);
-    }
-    l.spent -= amount; // a refund (amount > 0) lowers spend
-    l.items.push(item(t, amount));
-  };
-
+  let pendingCount = 0;
+  let otherCurrencyCount = 0;
+  let incompleteCount = 0;
   for (const t of txns) {
-    const a = t.chargedAmount;
-    if (t.isExcluded || t.kind === "transfer") {
+    if (t.status === "pending") {
+      pendingCount++;
+      continue;
+    }
+    if (t.status !== "completed" || rowCurrency(t) === "XXX") {
+      incompleteCount++;
+      continue;
+    }
+    if (rowCurrency(t) !== "ILS") {
+      otherCurrencyCount++;
+      continue;
+    }
+    if (t.isExcluded || (t.kind === "transfer" && !t.cashflow?.length)) {
+      const a = cents(t.chargedAmount);
       if (a >= 0) {
         off.income.push(item(t));
         off.incomeTotal += a;
@@ -153,14 +161,34 @@ export function buildCashflow(
       }
       continue;
     }
-    if (t.allocations?.length) {
-      const sign = a < 0 ? -1 : 1;
-      for (const part of t.allocations) book(t, part.categoryId, sign * Math.abs(part.amount));
-    } else {
-      book(t, t.categoryId, a);
+    if (!t.cashflow) {
+      incompleteCount++;
+      continue;
+    }
+    for (const { categoryId, minor, kind } of t.cashflow) {
+      if (minor === 0) continue;
+      const c = categoryId != null ? cat.get(categoryId) : undefined;
+      const entry = item(t, money(minor));
+      if (kind === "income") {
+        income.received += minor;
+        (c?.costType === "fixed" ? income.fixed : income.variable).push(entry);
+        continue;
+      }
+      const l = lineFor(c);
+      if (c && !seen.has(c.id) && !parents.has(c.id)) {
+        l.expected += cents(expectedOf(c.id));
+        seen.add(c.id);
+      }
+      l.spent -= minor;
+      l.items.push(entry);
     }
   }
 
+  const displayLine = <T extends Line>(l: T) => ({
+    ...l,
+    spent: money(l.spent),
+    expected: money(l.expected),
+  });
   const weeksOf = (l: Line) => splitWeeks(l, range, today);
   const weeks = weeksOf(variable);
 
@@ -170,21 +198,24 @@ export function buildCashflow(
   const monthOver = range.to < new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const forecast = monthOver
     ? income.received - totalSpent
-    : Math.max(income.received, income.expected) - totalExpected;
+    : Math.max(income.received, cents(income.expected)) - totalExpected;
 
   return {
-    forecast,
-    variable: { ...variable, left: variable.expected - variable.spent },
+    pendingCount,
+    otherCurrencyCount,
+    incompleteCount,
+    forecast: money(forecast),
+    variable: { ...displayLine(variable), left: money(variable.expected - variable.spent) },
     weeks,
     tracked: [...tracked.values()]
       .sort((a, b) => b.expected - a.expected)
-      .map((l) => ({ ...l, weeks: weeksOf(l) })),
-    fixed,
-    savings,
-    totalSpent,
-    totalExpected,
-    income,
-    off,
+      .map((l) => ({ ...displayLine(l), weeks: weeksOf(l) })),
+    fixed: displayLine(fixed),
+    savings: displayLine(savings),
+    totalSpent: money(totalSpent),
+    totalExpected: money(totalExpected),
+    income: { ...income, received: money(income.received) },
+    off: { ...off, incomeTotal: money(off.incomeTotal), expenseTotal: money(off.expenseTotal) },
   };
 }
 
@@ -222,16 +253,23 @@ function splitWeeks(l: Line, range: { from: Date; to: Date }, today: Date): Week
     const d = Math.round(
       (new Date(x.date.slice(0, 10) + "T00:00:00").getTime() - start.getTime()) / DAY,
     );
-    weeks[Math.min(count - 1, Math.max(0, Math.floor(d / 7)))].spent -= x.amount;
+    weeks[Math.min(count - 1, Math.max(0, Math.floor(d / 7)))].spent -= cents(x.amount);
   }
   let before = 0;
   weeks.forEach((w, i) => {
     // By days, so a short last week gets a short week's share.
     const len = Math.min(7, days - i * 7);
-    w.share = Math.max(0, ((l.expected - before) * len) / (days - i * 7));
+    const remaining = BigInt(Math.max(0, l.expected - before));
+    const span = BigInt(days - i * 7);
+    w.share = Number((remaining * BigInt(len) + span / 2n) / span);
     w.left = w.share - w.spent;
     // A week not over yet is assumed to use its share, so later weeks don't swell with money it may still spend.
     before += w.future || w.current ? Math.max(w.spent, w.share) : w.spent;
   });
-  return weeks;
+  return weeks.map((w) => ({
+    ...w,
+    share: money(w.share),
+    left: money(w.left),
+    spent: money(w.spent),
+  }));
 }

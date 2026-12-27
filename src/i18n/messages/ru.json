@@ -440,6 +440,7 @@
       "menuSettings": "Настройки",
       "toAdvanced": "Перейти к расширенному виду",
       "spendingRing": "Расходы",
+      "outsideTotals": "Не включены в итог · в ожидании {pending} · в другой валюте {fx} · нет данных {incomplete}",
       "spentForecast": "Расходы на сегодня / прогноз на месяц",
       "spentSoFar": "Уже потрачено",
       "loadFailed": "Не удалось загрузить месяц.",

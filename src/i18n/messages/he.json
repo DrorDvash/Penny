@@ -440,6 +440,7 @@
       "menuSettings": "הגדרות",
       "toAdvanced": "מעבר למצב מתקדם",
       "spendingRing": "הוצאות",
+      "outsideTotals": "לא נכללו בסכומים בפועל · ממתינות {pending} · חיוב במט״ח {fx} · חסר מידע {incomplete}",
       "spentForecast": "הוצאות עד כה מתוך הצפי לחודש",
       "spentSoFar": "יצא עד עכשיו",
       "loadFailed": "לא הצלחנו לטעון את החודש.",

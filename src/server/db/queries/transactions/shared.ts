@@ -72,6 +72,7 @@ export function hasCardCredential(workspaceId: number): boolean {
 
 export interface QueryParams {
   includeTotals?: boolean;
+  includeCashflow?: boolean;
   from?: string;
   to?: string;
   currency?: string;

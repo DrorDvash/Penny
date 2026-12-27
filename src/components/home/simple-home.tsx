@@ -79,7 +79,7 @@ export function SimpleHome({
 
   const txns = useQuery({
     queryKey: ["simple-txns", iso(first), iso(last)],
-    queryFn: () => getAllTransactions(iso(first), iso(last)),
+    queryFn: () => getAllTransactions(iso(first), iso(last), "1"),
     // Wait for the plan, so the range never jumps from the 1st to the start day mid-load.
     enabled: planLoaded || planFailed,
   });

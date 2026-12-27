@@ -41,6 +41,43 @@ function amountSearch(input: string) {
   };
 }
 
+// Restrict the report to the already authorized page. A linked refund must
+// not reveal the category of a purchase on a private or hidden account.
+function attachCashflow(
+  workspaceId: number,
+  transactions: TransactionWithCategory[],
+  hidden: string[] = [],
+) {
+  if (!transactions.length) return;
+  const byId = new Map(transactions.map((t) => [t.id, t]));
+  for (const txn of transactions) txn.cashflow = [];
+  const scope = excludeAccounts(hidden, "p.account_number");
+  const ids = transactions.map((t) => t.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = getDb()
+    .prepare(
+      `
+    SELECT r.transaction_id AS id, r.kind, r.minor,
+           CASE WHEN t.flow_type='refund' AND t.linked_txn_id IS NOT NULL AND p.id IS NULL
+             THEN t.category_id ELSE r.category_id END AS categoryId
+    FROM v_household_rows r
+    JOIN transactions t ON t.id=r.transaction_id AND t.workspace_id=r.workspace_id
+    LEFT JOIN transactions p ON p.id=t.linked_txn_id AND p.workspace_id=t.workspace_id
+      AND p.is_excluded=0 AND p.deleted_at IS NULL ${scope.sql}
+    WHERE r.workspace_id=? AND r.transaction_id IN (${placeholders})
+  `,
+    )
+    .all(...scope.params, workspaceId, ...ids) as {
+    id: number;
+    kind: "income" | "expense";
+    minor: number;
+    categoryId: number | null;
+  }[];
+  for (const { id, kind, minor, categoryId } of rows) {
+    byId.get(id)!.cashflow!.push({ kind, categoryId, minor });
+  }
+}
+
 export function queryTransactions(
   workspaceId: number,
   params: QueryParams,
@@ -168,13 +205,16 @@ export function queryTransactions(
     )
     .all(...values, limit, offset);
 
+  const transactions = rows.map((row) => {
+    const txn = mapTransactionRow(row);
+    const card = params.cards?.get((row as { account_id: number }).account_id);
+    if (card) txn.card = card;
+    return txn;
+  });
+  if (params.includeCashflow)
+    attachCashflow(workspaceId, transactions, params.excludeAccountNumbers);
   return {
-    transactions: rows.map((row) => {
-      const txn = mapTransactionRow(row);
-      const card = params.cards?.get((row as { account_id: number }).account_id);
-      if (card) txn.card = card;
-      return txn;
-    }),
+    transactions,
     total: countRow.total,
     ...(params.includeTotals
       ? {

@@ -16,6 +16,9 @@ it.each([
   (offset, totalExpected, show) => {
     const cf = {
       income: { received: 175 },
+      pendingCount: 1,
+      otherCurrencyCount: 1,
+      incompleteCount: 0,
       totalSpent: 100,
       totalExpected,
       forecast: 0,
@@ -34,6 +37,7 @@ it.each([
       />,
     );
     expect(Boolean(screen.queryByRole("progressbar"))).toBe(show);
+    expect(screen.getByRole("status")).toHaveTextContent("home.simple.outsideTotals");
     if (!show) {
       expect(screen.getByText("home.simple.received")).toBeVisible();
       expect(screen.getByText(/175/)).toBeVisible();

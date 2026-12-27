@@ -266,11 +266,18 @@ export function Signed({ n }: { n: number }) {
 }
 
 /** Every transaction in the range, page by page (the API caps a page at 200). */
-export async function getAllTransactions(from: string, to: string) {
+export async function getAllTransactions(from: string, to: string, includeCashflow?: "1") {
   const PAGE = 200;
   const all: Awaited<ReturnType<typeof getTransactions>>["transactions"] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const page = await getTransactions({ from, to, kind: "all", limit: PAGE, offset });
+    const page = await getTransactions({
+      from,
+      to,
+      kind: "all",
+      limit: PAGE,
+      offset,
+      includeCashflow,
+    });
     all.push(...page.transactions);
     if (page.transactions.length < PAGE || all.length >= page.total) break;
   }

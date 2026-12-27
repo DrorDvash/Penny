@@ -440,6 +440,7 @@
       "menuSettings": "Settings",
       "toAdvanced": "Switch to the advanced view",
       "spendingRing": "Spending",
+      "outsideTotals": "Excluded from actuals · pending {pending} · billed in other currencies {fx} · missing details {incomplete}",
       "spentForecast": "Spent so far / monthly estimate",
       "spentSoFar": "Spent so far",
       "loadFailed": "We couldn't load this month.",

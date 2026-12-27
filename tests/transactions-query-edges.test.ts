@@ -774,3 +774,115 @@ it("matches exact billed amounts, direction and ILS while preserving text search
   expect(find("=1234.5")).toEqual([]);
   expect(find("Ref 1234.56")).toEqual([text]);
 });
+
+it("reconciles home with the visible household ledger, including refunds and split rounding", async () => {
+  const { buildCashflow } = await import("@/lib/simple-cashflow");
+  const base = { account: "home-projection", date: "2028-01-08", description: "Synthetic" };
+  const add = (amount: number, opts: Partial<Insert> = {}) => insert({ ...base, amount, ...opts });
+  const fx = add(-80);
+  db.prepare("UPDATE transactions SET charged_currency='USD' WHERE id=?").run(fx);
+  add(-20, { status: "pending" });
+  const mixed = add(-200, { categoryId: groceryId });
+  const income = add(100);
+  db.prepare(
+    "UPDATE transactions SET business_share_pct=50, charged_currency='₪' WHERE id IN (?,?)",
+  ).run(mixed, income);
+  const refund = add(30, { kind: "expense" });
+  db.prepare("UPDATE transactions SET linked_txn_id=? WHERE id=?").run(mixed, refund);
+  const split = add(-0.04);
+  db.prepare("UPDATE transactions SET business_share_pct=50 WHERE id=?").run(split);
+  const cat2 = (await import("@/server/db/queries/categories")).ensureCategory(
+    ws,
+    "Fixture B",
+    "cart",
+    "expense",
+  ).id;
+  db.prepare("INSERT INTO transaction_allocations VALUES(?,?,?,?)").run(split, 0, cat2, 1);
+  db.prepare("INSERT INTO transaction_allocations VALUES(?,?,?,?)").run(split, 1, groceryId, 3);
+  add(-900, { kind: "transfer" });
+  add(-25, { excluded: true });
+  const invest = add(-600);
+  db.prepare("UPDATE transactions SET flow_type='investment' WHERE id=?").run(invest);
+  add(-2000, { workspace: other });
+  const options = { accountNumber: base.account, includeCashflow: true };
+  const rows = t.queryTransactions(ws, options).transactions;
+  const home = buildCashflow(
+    rows,
+    [],
+    [],
+    { totals: { income: 0 }, categories: [] } as unknown as import("@/lib/types").OverviewPayload,
+    { from: new Date(2028, 0, 1), to: new Date(2028, 0, 31) },
+    new Date(2028, 1, 1),
+  );
+  const { getPeriodTotals, getMonthlyFlow } = await import("@/server/db/queries/overview");
+  const range = (await import("@/lib/period")).periodRange("month", new Date(2028, 0, 15));
+  expect(getPeriodTotals(ws, range)).toMatchObject({
+    expenses: home.totalSpent,
+    income: home.income.received,
+    net: home.forecast,
+  });
+  expect(getMonthlyFlow(ws, range)).toEqual([{ month: "2028-01", expenses: 70.03, income: 50 }]);
+  expect(getPeriodTotals(ws, range, [base.account]).net).toBe(0);
+  expect(home.totalSpent).toBe(70.03);
+  expect(home.income.received).toBe(50);
+  expect(home.forecast).toBe(-20.03);
+  expect(home.pendingCount).toBe(1);
+  expect(home.otherCurrencyCount).toBe(1);
+  expect(rows.find((row) => row.id === refund)?.cashflow?.[0]?.categoryId).toBe(groceryId);
+  expect(
+    t.queryTransactions(ws, { ...options, excludeAccountNumbers: [base.account] }).transactions,
+  ).toEqual([]);
+  expect(
+    t.queryTransactions(ws, { accountNumber: base.account }).transactions[0],
+  ).not.toHaveProperty("cashflow");
+  db.prepare("UPDATE transactions SET account_number='hidden-parent' WHERE id=?").run(mixed);
+  const restricted = t.queryTransactions(ws, {
+    ...options,
+    excludeAccountNumbers: ["hidden-parent"],
+  }).transactions;
+  expect(restricted.find((row) => row.id === refund)?.cashflow?.[0]?.categoryId).toBeNull();
+});
+
+it("upgrades a populated 134 report in place without rewriting evidence or changing bank cash", async () => {
+  const { runMigrations } = await import("@/server/db/migrate");
+  const account = "migration-135";
+  const amounts = [-0.03, 0.03, -1.01, -0.03];
+  const ids = amounts.map((amount, i) => {
+    const id = insert({ account, date: "2028-02-01", description: "Synthetic rounding", amount });
+    db.prepare("UPDATE transactions SET business_share_pct=? WHERE id=?").run(
+      i === 3 ? 100 : 50,
+      id,
+    );
+    return id;
+  });
+  const snapshot = () =>
+    db
+      .prepare("SELECT * FROM transactions WHERE workspace_id=? AND account_number=? ORDER BY id")
+      .all(ws, account);
+  const before = snapshot();
+  const old = fs.readFileSync(
+    path.join(process.cwd(), "src/server/db/migrations/056_business_share.sql"),
+    "utf8",
+  );
+  db.exec("DROP VIEW v_household_rows");
+  db.exec(old.slice(old.indexOf("DROP VIEW category_transactions;")));
+  db.prepare("DELETE FROM _migrations WHERE name=?").run("135_household_rounding.sql");
+  runMigrations(db);
+  runMigrations(db);
+  expect(snapshot()).toEqual(before);
+  expect(
+    db
+      .prepare(
+        "SELECT transaction_id, minor FROM v_household_rows WHERE workspace_id=? AND account_number=? ORDER BY transaction_id",
+      )
+      .all(ws, account),
+  ).toEqual([-2, 2, -51, 0].map((minor, i) => ({ transaction_id: ids[i], minor })));
+  expect(
+    db
+      .prepare(
+        "SELECT cash_amount FROM v_cash_rows WHERE workspace_id=? AND account_number=? ORDER BY transaction_id",
+      )
+      .pluck()
+      .all(ws, account),
+  ).toEqual(amounts);
+});

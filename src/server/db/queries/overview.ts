@@ -2,7 +2,7 @@ import "server-only";
 
 import { roundSums } from "@/lib/money";
 import { getDb } from "../index";
-import { cashBetween } from "../../finance/facts";
+import { ownerClause } from "@/server/lib/owner-scope";
 import type { PeriodRange } from "@/lib/period";
 import type { CostType, NeedType, OverviewCategoryRow, OverviewTotals } from "@/lib/types";
 
@@ -12,18 +12,48 @@ function excludeClause(column: string, accounts: string[]) {
     : { sql: "", params: [] as string[] };
 }
 
+// Aggregate one household ledger for both the summary and the monthly chart.
+function householdTotals(
+  workspaceId: number,
+  r: PeriodRange,
+  excludeAccounts: string[],
+  startDay?: number,
+) {
+  const excluded = excludeClause("t.account_number", excludeAccounts);
+  const scope = ownerClause("t");
+  const [month, shift] = monthOf(startDay ?? 1);
+  return getDb()
+    .prepare(
+      `
+     SELECT ${startDay ? month : "''"} as month,
+       COALESCE(SUM(CASE WHEN t.kind='income' THEN t.minor ELSE 0 END),0) AS income,
+       COALESCE(SUM(CASE WHEN t.kind='expense' THEN -t.minor ELSE 0 END),0) AS expenses
+     FROM v_household_rows t WHERE t.workspace_id=? AND t.date >= ? AND t.date <= ?
+     ${excluded.sql}${scope.sql} ${startDay ? "GROUP BY month" : ""}
+  `,
+    )
+    .all(
+      ...(startDay ? [shift] : []),
+      workspaceId,
+      r.from,
+      r.to,
+      ...excluded.params,
+      ...scope.params,
+    ) as { month: string; income: number; expenses: number }[];
+}
+
 export function getPeriodTotals(
   workspaceId: number,
   r: PeriodRange,
   excludeAccounts: string[] = [],
 ): OverviewTotals {
-  // Same rule as Home and the budget: refunds reduce spending, transfers are neutral.
-  const totals = cashBetween(workspaceId, r.from, r.to, excludeAccounts);
+  const [{ income, expenses }] = householdTotals(workspaceId, r, excludeAccounts);
+  const net = income - expenses;
   return {
-    income: totals.income,
-    expenses: totals.spend,
-    net: totals.net,
-    savingsRate: totals.income > 0 ? totals.net / totals.income : null,
+    income: income / 100,
+    expenses: expenses / 100,
+    net: net / 100,
+    savingsRate: income > 0 ? net / income : null,
   };
 }
 
@@ -38,23 +68,8 @@ export function getMonthlyFlow(
   startDay = 1,
   excludeAccounts: string[] = [],
 ) {
-  const [month, shift] = monthOf(startDay);
-  const excluded = excludeClause("t.account_number", excludeAccounts);
-  const rows = roundSums(
-    getDb()
-      .prepare(
-        `SELECT ${month} as month,
-         COALESCE(SUM(CASE WHEN t.flow_type = 'income' THEN t.cash_amount END), 0) as income,
-         COALESCE(SUM(CASE WHEN t.flow_type <> 'income' THEN -t.cash_amount END), 0) as expenses
-       FROM v_cash_rows t WHERE t.workspace_id = ? AND t.date >= ? AND t.date <= ?${excluded.sql} GROUP BY month`,
-      )
-      .all(shift, workspaceId, r.from, r.to, ...excluded.params) as {
-      month: string;
-      income: number;
-      expenses: number;
-    }[],
-    "income",
-    "expenses",
+  const rows = householdTotals(workspaceId, r, excludeAccounts, startDay).map(
+    ({ month, income, expenses }) => ({ month, income: income / 100, expenses: expenses / 100 }),
   );
   const byMonth = new Map(rows.map((x) => [x.month, x]));
   return r.months.map((m) => byMonth.get(m) ?? { month: m, income: 0, expenses: 0 });

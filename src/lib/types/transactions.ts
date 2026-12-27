@@ -43,6 +43,8 @@ export interface TransactionCard {
 
 export interface TransactionWithCategory extends Transaction {
   card?: TransactionCard;
+  /** Authorized period report lines. Only requested by Home. */
+  cashflow?: { kind: "income" | "expense"; categoryId: number | null; minor: number }[];
   allocations?: { categoryId: number; amount: number }[];
   categoryName: string | null;
   categoryColor: string | null;

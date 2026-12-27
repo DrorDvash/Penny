@@ -58,6 +58,7 @@ export function getTransactions(params: {
   account?: string;
   includeCards?: "1";
   includeTotals?: "1";
+  includeCashflow?: "1";
   cardId?: number;
 }) {
   const searchParams = new URLSearchParams();

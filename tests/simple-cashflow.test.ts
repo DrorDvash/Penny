@@ -1,3 +1,4 @@
+import { parseMoneyToMinor } from "@/lib/money-contract";
 import { describe, expect, it } from "vitest";
 import { buildCashflow, cashflowMonth } from "@/lib/simple-cashflow";
 import type { Budget, Category, OverviewPayload, TransactionWithCategory } from "@/lib/types";
@@ -25,6 +26,18 @@ const tx = (
     id,
     date,
     description: `t${id}`,
+    chargedCurrency: "ILS",
+    status: "completed",
+    cashflow:
+      p.kind === "transfer"
+        ? []
+        : [
+            {
+              kind: amount > 0 && categoryId == null ? "income" : "expense",
+              categoryId,
+              minor: parseMoneyToMinor(String(amount)),
+            },
+          ],
     chargedAmount: amount,
     categoryId,
     kind: amount > 0 ? "income" : "expense",
@@ -107,9 +120,9 @@ describe("buildCashflow", () => {
 
   it("charges each part of a split to its own category", () => {
     const split = tx(1, "2026-11-02", -1000, 1, {
-      allocations: [
-        { categoryId: 1, amount: 600 },
-        { categoryId: 2, amount: 400 },
+      cashflow: [
+        { kind: "expense", categoryId: 1, minor: -60000 },
+        { kind: "expense", categoryId: 2, minor: -40000 },
       ],
     });
     const x = buildCashflow([split], cats, budgets, previousMonth, range, today);
