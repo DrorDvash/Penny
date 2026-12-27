@@ -60,7 +60,7 @@ const BROKER_PATTERN =
   /אקסלנס|מיטב|פסגות|אי\.?בי\.?אי|\bibi\b|אינטראקטיב|interactive|בלינק|blink|excellence|meitav|psagot|broker|קרנות\s*נאמנות|תיק\s*השקעות/i;
 
 const INSURER_PATTERN =
-  /הראל|מגדל|כלל\s*ביטוח|כלל\s*חברה|הפניקס|מנורה|איילון|ביטוח\s*ישיר|9\s*מיליון|ליברה|שלמה\s*ביטוח|הכשרה|שירביט|ווישור|\baig\b|harel|migdal|clal|phoenix|menora|ayalon|wesure|libra/i;
+  /(?:^|[^א-ת])(?:הראל|מגדל|כלל\s*ביטוח|כלל\s*חברה|הפניקס|מנורה|איילון|ביטוח\s*ישיר|9\s*מיליון|ליברה|שלמה\s*ביטוח|הכשרה|שירביט|ווישור)(?![א-ת])|\b(?:aig|harel|migdal|clal|phoenix|menora|ayalon|wesure|libra)\b/i;
 
 const POLICY_KINDS: readonly { key: string; re: RegExp }[] = [
   { key: "long_term_care", re: /סיעוד/i },
@@ -95,7 +95,7 @@ const UTILITY_PATTERNS: readonly { key: string; re: RegExp }[] = [
   { key: "internet_tv", re: /בזק|הוט\b|\byes\b|סלקום\s*טי\s*וי|פרטנר\s*טי\s*וי|sting\s*tv/i },
   {
     key: "mobile_phone",
-    re: /פרטנר|סלקום|פלאפון|גולן\s*טלקום|הוט\s*מובייל|we4g|019\s*מובייל|012\s*מובייל|xphone/i,
+    re: /פרטנר|סלקום|פלאפון|גולן\s*טלקום|הוט\s*מובייל|\bwe4g\b|019\s*מובייל|012\s*מובייל|\bxphone\b/i,
   },
   { key: "car_license", re: /טסט|רישוי|משרד\s*התחבורה|אגרת\s*רכב/i },
 ];

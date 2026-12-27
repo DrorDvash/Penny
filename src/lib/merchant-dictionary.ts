@@ -17,26 +17,28 @@ const EXPENSE: Entry[] = [
   [he("ביטוח לאומי|המוסד לביטוח לאומי"), "National Insurance"],
   [he("מס הכנסה|רשות המסים"), "Income Tax"],
   [he("משרד הרישוי|רשות הרישוי|אגרת רישוי"), "Car Test & License"],
+  // Resolve services and explicit charges before a shorter brand inside the payee.
+  [he('עמלת המרה|עמלת מטח|עמלת מט"ח|עמלת חו"ל'), "Bank Fees"],
+  [en("foreign transaction fee|conversion fee"), "Bank Fees"],
+  [he("יס פלאנט|יס פלנט"), "Entertainment"],
+  [he("סלקום אנרג'י|סלקום אנרגי|פז גז חשמל"), "Electricity"],
+  [he("פרטנר טי וי|סלקום טי וי"), "Internet & TV"],
+  [en("cellcom tv|partner tv"), "Internet & TV"],
+  [en("rami levy communications|we4g"), "Mobile Phone"],
   // Telecom before the chains and fuel companies that share names.
   [
     he(
-      "רמי לוי תקשורת|הוט מובייל|פרטנר|סלקום|גולן טלקום|פלאפון|וי קום|we4g|019 מובייל|012 מובייל|אקספון|מרקטפרו",
+      "רמי לוי תקשורת|הוט מובייל|פרטנר|סלקום|גולן טלקום|פלאפון|וי קום|019 מובייל|012 מובייל|אקספון|מרקטפרו",
     ),
     "Mobile Phone",
   ],
   [en("partner communications|cellcom|pelephone|golan telecom|hot mobile|xphone"), "Mobile Phone"],
-  [
-    he("בזק|הוט|יס|סטינג|פרטנר טי וי|סלקום טי וי|בזק בינלאומי|אינטרנט רימון|טריפל סי"),
-    "Internet & TV",
-  ],
-  [en("bezeq|yes satellite|sting tv|partner tv|cellcom tv"), "Internet & TV"],
+  [he("בזק|הוט|יס|סטינג|בזק בינלאומי|אינטרנט רימון|טריפל סי"), "Internet & TV"],
+  [en("bezeq|yes satellite|sting tv"), "Internet & TV"],
   // Utilities.
-  [
-    he("חברת החשמל|חשמל לישראל|חח\"י|אלקטרה פאוור|אמישראגז חשמל|סלקום אנרג'י|פזגז חשמל"),
-    "Electricity",
-  ],
+  [he('חברת החשמל|חשמל לישראל|חח"י|אלקטרה פאוור|אמישראגז חשמל|פזגז חשמל'), "Electricity"],
   [en("israel electric"), "Electricity"],
-  [he("סופרגז|פזגז|אמישראגז|דורגז|גז יגל"), "Gas"],
+  [he("סופרגז|פזגז|פז גז|אמישראגז|דורגז|גז יגל"), "Gas"],
   [
     he(
       "מי אביבים|מי שבע|מי כרמל|מי רעננה|מי נתניה|מי ציונה|מי רהט|מי הוד השרון|מי הרצליה|מי מודיעין|הגיחון|מי לוד|מי עירון|מי רמת גן|מי גבעתיים|מי בת ים|מי חולון|מי ראשון|מי אשקלון|מי אשדוד|תאגיד המים|תאגיד מים|מניב ראשון|פלגי מוצקין|עין אפק|מי שמש|מעיינות",
@@ -51,30 +53,30 @@ const EXPENSE: Entry[] = [
   // Fuel and cars.
   [he("פז|פז ילו|סונול|דור אלון|דלק|טן דלק|תחנת דלק"), "Fuel"],
   [en("paz|yellow|sonol|dor alon|delek|ten fuel"), "Fuel"],
-  [he("פנגו|סלופארק|אחוזת החוף|חניון|חניה"), "Parking"],
-  [en("pango|cellopark"), "Parking"],
+  [he("פנגו|סלופארק|סלו פארק|אחוזת החוף|חניון|חניה"), "Parking"],
+  [en("pango|cellopark|cello park"), "Parking"],
   [he("מוסך|צמיגי|פנצ'רייה|שטיפת רכב"), "Car Maintenance"],
   [
-    he("רב קו|רב-קו|רכבת ישראל|אגד|מטרופולין|אפיקים|קווים|סופרבוס|אלקטרה אפיקים|מוביט"),
+    he("רב קו|רב-קו|רכבת ישראל|אגד|מטרופולין|אפיקים|קווים|סופרבוס|אלקטרה אפיקים|מוביט|רכבת קלה"),
     "Public Transport",
   ],
   [en("israel railways|rav kav|egged|moovit"), "Public Transport"],
   [he("גט טקסי|יאנגו|מונית"), "Taxis"],
   [en("gett|yango|uber"), "Taxis"],
   // Food.
-  [he("וולט|תן ביס|משלוחה"), "Food Delivery"],
+  [he("וולט|תן ביס|תנביס|משלוחה"), "Food Delivery"],
   [en("wolt|10bis|tenbis"), "Food Delivery"],
   [he("ארומה|קפה קפה|גרג|קופיקס|לנדוור|קפה ג'ו|אילנ'ס|נחת קפה"), "Coffee & Cafes"],
   [en("aroma|cofix|landwer|cafe joe|greg cafe"), "Coffee & Cafes"],
   [he("רולדין|ברד וויל|לחם ארז|אנג'ל|מאפיית"), "Bakery"],
   [
-    he("מקדונלדס|בורגר קינג|דומינוס|פיצה האט|ביג אפל|שגב אקספרס|BBB|מוזס|אגדיר|גירף"),
+    he("מקדונלדס|מקדונלד'ס|בורגר קינג|דומינוס|פיצה האט|ביג אפל|שגב אקספרס|מוזס|אגדיר|גירף"),
     "Restaurants",
   ],
   [en("mcdonald'?s|burger king|domino'?s|pizza hut|kfc|bbb"), "Restaurants"],
   [
     he(
-      "שופרסל|רמי לוי|ויקטורי|יוחננוף|אושר עד|מגה בעיר|טיב טעם|יינות ביתן|חצי חינם|קרפור|סופר יודה|מחסני השוק|נתיב החסד|קשת טעמים|זול ובגדול|סיטי מרקט|פרש מרקט|אם פם|AM:PM|סופר דוש|שוק העיר|ברכת השדה",
+      "שופרסל|שופר סל|רמי לוי|ויקטורי|יוחננוף|אושר עד|מגה בעיר|טיב טעם|יינות ביתן|חצי חינם|קרפור|סופר יודה|מחסני השוק|נתיב החסד|קשת טעמים|זול ובגדול|סיטי מרקט|פרש מרקט|אם פם|סופר דוש|שוק העיר|ברכת השדה",
     ),
     "Groceries",
   ],
@@ -82,37 +84,39 @@ const EXPENSE: Entry[] = [
   // Health.
   [
     he(
-      "מכבי שירותי בריאות|כללית שירותי בריאות|שירותי בריאות כללית|קופת חולים|מאוחדת|לאומית שירותי בריאות",
+      "מכבי שירותי בריאות|מכבי שרותי בריאות|שירותי בריאות לאומית|כללית שירותי בריאות|שירותי בריאות כללית|קופת חולים|מאוחדת|לאומית שירותי בריאות",
     ),
     "Health Fund",
   ],
-  [he("רופא שיניים|מרפאת שיניים"), "Dentist"],
+  [en("maccabident|clalit smile"), "Dentist"],
+  [he("מכבידנט|כללית סמייל|רופא שיניים|מרפאת שיניים"), "Dentist"],
   [he("אופטיקה|משקפיים"), "Optics"],
   // Kids.
   [he("צהרון|גן ילדים|מעון יום|פעוטון"), "Daycare & After-school"],
   // Subscriptions and streaming.
   [
     en(
-      "netflix|spotify|disney\\+?|hbo max|max\\.com|youtube premium|apple tv|amazon prime video|deezer",
+      "netflix|netflixcom|spotify|disney\\+?|hbo max|max\\.com|youtube premium|apple tv|amazon prime video|deezer",
     ),
     "Streaming",
   ],
-  [he("נטפליקס|ספוטיפיי"), "Streaming"],
+  [he("נטפליקס|ספוטיפיי|יוטיוב פרימיום|דיסני פלוס"), "Streaming"],
   [
     en(
       "icloud|google one|google storage|chatgpt|openai|microsoft 365|office 365|dropbox|adobe|canva|apple\\.com/bill",
     ),
     "Subscriptions",
   ],
+  [en("google\\s*\\*\\s*(?:one|storage)"), "Subscriptions"],
   // Shopping.
-  [he("KSP|באג מולטיסיסטם|איביי|אייבורי|מחסני חשמל|שקם אלקטריק"), "Electronics"],
+  [he("באג מולטיסיסטם|איביי|אייבורי|מחסני חשמל|שקם אלקטריק"), "Electronics"],
   [en("ksp|ivory|bug multisystem"), "Electronics"],
   [he("איקאה|עצמלה"), "Furniture"],
   [en("ikea"), "Furniture"],
   [he("הום סנטר|אייס|ביתילי|טמבור"), "Home"],
-  [en("home center|ace hardware"), "Home"],
+  [en("home ?center|ace hardware"), "Home"],
   [
-    he("זארה|קסטרו|פוקס|גולף|אמריקן איגל|טרמינל איקס|רנואר|מנגו|נייקי|אדידס|ברשקה|פול אנד בר|H&M"),
+    he("זארה|קסטרו|פוקס|גולף|אמריקן איגל|טרמינל איקס|רנואר|מנגו|נייקי|אדידס|ברשקה|פול אנד בר"),
     "Clothing & Shoes",
   ],
   [
@@ -122,10 +126,10 @@ const EXPENSE: Entry[] = [
     "Clothing & Shoes",
   ],
   [he("עלי אקספרס|אמזון|טמו"), "Shopping"],
-  [en("aliexpress|amazon|temu"), "Shopping"],
+  [en("aliexpress|ali express|amazon|amzn mktp|amzn marketplace|temu"), "Shopping"],
   [he("מספרה"), "Haircuts"],
   // Leisure.
-  [he("סינמה סיטי|יס פלאנט|רב חן|לב סינמה|סינמטק"), "Entertainment"],
+  [he("סינמה סיטי|רב חן|לב סינמה|סינמטק"), "Entertainment"],
   [en("cinema city|yes planet|eventim"), "Entertainment"],
   [he("הולמס פלייס|גו אקטיב|ספייס|מכון כושר|קאנטרי"), "Sports & Hobbies"],
   [en("holmes place|go active"), "Sports & Hobbies"],
@@ -146,13 +150,13 @@ const EXPENSE: Entry[] = [
   [he("תרומה|תרומת|עמותת|ע\"ר|ג'יגיב|ישראל גיבס"), "Donations"],
   [en("jgive|israelgives|donation"), "Donations"],
   // Categories that had no positive pattern yet (plan: full leaf coverage, or MANUAL_ONLY).
-  [he("שיפוצים|קבלן|קבלנים|הום סנטר|עצמלה|חומרי בניין|אייס|ace"), "Renovations"],
-  [en("ace hardware|home ?center|homedepot"), "Renovations"],
+  [he("שיפוצים|קבלן|קבלנים|חומרי בניין"), "Renovations"],
+  [en("homedepot|home depot"), "Renovations"],
   [he("חוג|חוגים|סטודיו|מדריך|מדריכה|קייטנה"), "Kids Activities"],
   [he("שכר לימוד|אוניברסיטה|מכללה|אוניברסיטה פתוחה|בית ספר"), "Tuition"],
   [en("tuition|university|college"), "Tuition"],
   [he("קוסמטיקה|ספורה|בושם|איפור|קרם"), "Cosmetics"],
-  [en("sephora|sephora|cosmetics|ulta"), "Cosmetics"],
+  [en("sephora|cosmetics|ulta"), "Cosmetics"],
   [he("אירועים|שמחות|מתנות|מתנה|בר מצווה|בת מצווה|חתונה"), "Gifts & Events"],
   [en("gift|gifts|events"), "Gifts & Events"],
   [he("החזר הלוואה|החזר הלוואות|פירעון הלוואה|הלוואה"), "Loans"],
@@ -186,8 +190,6 @@ const EXPENSE: Entry[] = [
   [en("car insurance|auto insurance"), "Car Insurance"],
   [he("ביטוח משכנתא|ביטוח דירה|ביטוח מבנה|ביטוח תכולה"), "Insurance"],
   [en("home insurance|property insurance|mortgage insurance"), "Insurance"],
-  [he('עמלת המרה|עמלת מט"ח|עמלת חו"ל'), "Bank Fees"],
-  [en("foreign transaction fee|conversion fee"), "Bank Fees"],
   [he("ריבית חובה|ריבית על יתרת חובה|ריבית בגין|ריבית משיכת יתר"), "Interest"],
   [en("overdraft interest|interest charge"), "Interest"],
 ];
@@ -217,6 +219,11 @@ export function dictionaryCategory(description: string, kind: "expense" | "incom
   const d = description
     .normalize("NFC")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    // Lookup only. Keep raw descriptions, deduplication and learned keys intact.
+    .replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/gu, "")
+    .replace(/[׳’]/gu, "'")
+    .replace(/[״“”]/gu, '"')
+    .replace(/([א-ת])[-־–](?=[א-ת])/gu, "$1 ")
     .replace(/\s+/g, " ")
     .trim();
   for (const [re, name] of kind === "income" ? INCOME : EXPENSE) if (re.test(d)) return name;

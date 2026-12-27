@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isGeneric as builtInGeneric } from "@/lib/import/generic";
 import { isGeneric, listGenericPatterns } from "../../../lib/generic-descriptions";
 import { getDb } from "../../index";
 
@@ -32,7 +33,10 @@ export function getTransactionsForCategorization(workspaceId: number, ids: numbe
   // Generic descriptions cannot identify the merchant even when the currency is known.
   const generic = listGenericPatterns(workspaceId);
   return rows
-    .filter((r) => !generic.length || !isGeneric(r.description, generic))
+    .filter(
+      (r) =>
+        !builtInGeneric(r.description) && (!generic.length || !isGeneric(r.description, generic)),
+    )
     .map((row) => ({ ...row, currency: categoryCurrency(row) }));
 }
 

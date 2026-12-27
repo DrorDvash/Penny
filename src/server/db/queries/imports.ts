@@ -210,7 +210,14 @@ export function learnMerchantMemoryForBatch(
   }[];
   const memoryKeys: string[] = [];
   for (const row of rows) {
-    recordMerchantCategory(workspaceId, row.description, row.categoryId, row.kind, "user");
+    recordMerchantCategory(
+      workspaceId,
+      row.description,
+      row.categoryId,
+      row.kind,
+      "user",
+      row.categoryOrigin === "user",
+    );
     if (row.categoryOrigin === "memory") {
       const key = normalizeMerchant(row.description);
       if (key) memoryKeys.push(key);

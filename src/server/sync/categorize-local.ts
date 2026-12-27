@@ -10,11 +10,7 @@ import {
   getTransactionsForCategorization,
   getUncategorizedIdsByKind,
 } from "@/server/db/queries/transactions";
-import {
-  incrementMerchantHits,
-  lookupMerchantCategoriesBulk,
-  normalizeMerchant,
-} from "@/server/lib/merchant-memory";
+import { incrementMerchantHits, lookupMerchantCategoriesBulk } from "@/server/lib/merchant-memory";
 
 /**
  * Categorizes without AI, on every sync: first what this household already taught (a merchant it
@@ -106,7 +102,7 @@ export function categorizeWithStats(workspaceId: number) {
         reasons,
       });
       reviewFlags.push({ id: t.id, needsReview: plan.needsReview });
-      if (decision.source === "memory") learned.push(normalizeMerchant(t.description));
+      if (decision.source === "memory" && remembered) learned.push(remembered.merchantKey);
     }
     if (updates.length === 0) continue;
     batchUpdateCategories(workspaceId, updates);

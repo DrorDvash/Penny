@@ -11,6 +11,12 @@ import {
 /** Writes use the V2 key; `normalizeMerchantV1` stays for dual-read of learned rows. */
 export const normalizeMerchant = normalizeMerchantKey;
 
+// V2 deliberately groups different Google products for reports. Do not teach
+// or reuse this collapsed key for category decisions across services.
+function ambiguousKey(key: string) {
+  return key === "google";
+}
+
 export interface MerchantMapping {
   merchantKey: string;
   categoryId: number;
@@ -33,15 +39,13 @@ export function lookupMerchantCategoriesBulk(
     const v2 = normalizeMerchantV2(d);
     const v1 = normalizeMerchantV1(d);
     const key = v2 || v1;
-    if (!key) continue;
+    if (!key || ambiguousKey(key)) continue;
     keys.add(key);
     keys.add(v1);
     candidates.set(d, { v2: key, v1 });
   }
   if (keys.size === 0) return new Map();
-  const placeholders = Array.from(keys)
-    .map(() => "?")
-    .join(",");
+
   const rows = getDb()
     .prepare(
       `SELECT merchant_key as merchantKey,
@@ -49,14 +53,22 @@ export function lookupMerchantCategoriesBulk(
               kind,
               source
        FROM merchant_categories
-       WHERE workspace_id = ? AND merchant_key IN (${placeholders})`,
+       WHERE workspace_id = ? AND merchant_key IN (SELECT value FROM json_each(?))`,
     )
-    .all(workspaceId, ...Array.from(keys)) as MerchantMapping[];
+    .all(workspaceId, JSON.stringify([...keys])) as MerchantMapping[];
   const lookupByKey = new Map<string, MerchantMapping>();
   for (const r of rows) lookupByKey.set(r.merchantKey, r);
   const result = new Map<string, MerchantMapping>();
   for (const [description, { v2, v1 }] of candidates) {
-    const m = lookupByKey.get(v2) ?? lookupByKey.get(v1);
+    const current = lookupByKey.get(v2);
+    const legacy = lookupByKey.get(v1);
+    // A manual legacy mapping has priority over a newer inferred one.
+    const m =
+      current?.source === "user"
+        ? current
+        : legacy?.source === "user"
+          ? legacy
+          : (current ?? legacy);
     if (m) result.set(description, m);
   }
   return result;
@@ -68,9 +80,10 @@ export function recordMerchantCategory(
   categoryId: number,
   kind: CategoryKind,
   source: "user" | "approved-ai",
+  replaceManual = source === "user",
 ): void {
   const key = normalizeMerchant(description);
-  if (!key) return;
+  if (!key || ambiguousKey(key)) return;
   getDb()
     .prepare(
       `INSERT INTO merchant_categories
@@ -78,15 +91,12 @@ export function recordMerchantCategory(
        VALUES (?, ?, ?, ?, ?, 0)
        ON CONFLICT(workspace_id, merchant_key) DO UPDATE SET
          category_id = excluded.category_id,
-         kind = excluded.kind,
-         source = CASE
-           WHEN merchant_categories.source = 'user' AND excluded.source = 'approved-ai'
-             THEN 'user'
-           ELSE excluded.source
-         END,
-         updated_at = datetime('now')`,
+         source = excluded.source,
+         updated_at = datetime('now')
+       WHERE merchant_categories.kind = excluded.kind
+         AND (merchant_categories.source <> 'user' OR ? = 1)`,
     )
-    .run(workspaceId, key, categoryId, kind, source);
+    .run(workspaceId, key, categoryId, kind, source, Number(source === "user" && replaceManual));
 }
 
 export function incrementMerchantHits(workspaceId: number, merchantKeys: string[]): void {
