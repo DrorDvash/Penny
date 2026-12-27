@@ -1,3 +1,4 @@
+import { InstallAppCard } from "@/components/settings/install-app-card";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
@@ -38,6 +39,18 @@ describe("InstallPrompt", () => {
     expect(view.queryByText("pwa.iosTitle")).not.toBeInTheDocument();
   });
 
+  it("does not repeat the iOS hint after navigating away without tapping it", () => {
+    vi.useFakeTimers();
+    stubEnvironment("Mozilla/5.0 (iPhone)");
+    const first = render(<InstallPrompt />);
+    act(() => vi.advanceTimersByTime(1300));
+    expect(screen.getByText("pwa.iosTitle")).toBeVisible();
+    first.unmount();
+    render(<InstallPrompt />);
+    act(() => vi.advanceTimersByTime(1300));
+    expect(screen.queryByText("pwa.iosTitle")).toBeNull();
+  });
+
   it("does not show in standalone mode", () => {
     stubEnvironment("Mozilla/5.0 (Linux; Android 15)");
     Object.defineProperty(window, "matchMedia", {
@@ -57,4 +70,35 @@ describe("InstallPrompt", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(screen.queryByText("pwa.title")).not.toBeInTheDocument();
   });
+});
+
+it("keeps repeated Android offers out of the page and lets Settings consume the latest one once", () => {
+  stubEnvironment("Mozilla/5.0 (Linux; Android 15)");
+  const offer = () => {
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: vi.fn().mockResolvedValue(undefined),
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByText("pwa.title")).toBeNull();
+    return event;
+  };
+  const page = render(<InstallPrompt />);
+  const first = offer();
+  page.unmount();
+  render(<InstallPrompt />);
+  const latest = offer();
+  expect(latest.prompt).not.toHaveBeenCalled();
+  render(<InstallAppCard />);
+  fireEvent.click(screen.getByRole("button", { name: "settings.general.installAction" }));
+  expect(first.prompt).not.toHaveBeenCalled();
+  expect(latest.prompt).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "settings.general.installAction" })).toBeNull();
+  act(() => {
+    window.dispatchEvent(new Event("appinstalled"));
+  });
+  offer();
+  expect(screen.queryByText("settings.general.install")).toBeNull();
 });
