@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: concise merchant dialog",
+  "scope": "app: transaction choices, period filters, card settings and forecasts",
   "reviewedAt": "2026-12-27",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "356a8fc2d87fafceba57e1e7aaeed70e4d7837b5106f72d78b07c7b0e6a521d3",
+    "app": "779569f59acbe867c9605cda84a6557b43b5e42941368ae17bc2ebcce69a6400",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }
