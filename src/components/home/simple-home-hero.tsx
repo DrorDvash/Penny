@@ -46,6 +46,8 @@ export function SimpleHomeHero({
     cf.totalSpent >= 0 &&
     cf.totalExpected > cf.totalSpent &&
     formatCurrency(cf.totalExpected) !== formatCurrency(cf.totalSpent);
+  const received = cf.income.received;
+  const scale = Math.max(received, cf.totalSpent);
   const spentPct =
     cf.totalExpected > 0
       ? Math.min(100, (cf.totalSpent / cf.totalExpected) * 100)
@@ -88,38 +90,63 @@ export function SimpleHomeHero({
       </div>
       <HeroActions review={review} />
       <div className="mx-auto mt-7 max-w-md">
-        <div className="flex items-baseline justify-between gap-3 text-footnote">
-          <span className="text-muted-foreground">
-            {hasEstimate ? t("spentForecast") : t("spendingRing")}
-          </span>
-          <span className="tabular-nums">
-            <bdi className="font-semibold">{formatCurrency(cf.totalSpent)}</bdi>
-            {hasEstimate && (
-              <>
-                {" "}
-                / <bdi className="text-muted-foreground">{formatCurrency(cf.totalExpected)}</bdi>
-              </>
-            )}
-          </span>
-        </div>
-        {hasEstimate && (
-          <div
-            className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--hover)]"
-            role="progressbar"
-            aria-valuenow={Math.round(spentPct)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={t("spentForecast")}
-            aria-valuetext={t("meterText", {
-              spent: formatCurrency(cf.totalSpent),
-              expected: formatCurrency(cf.totalExpected),
-            })}
-          >
+        {hasEstimate ? (
+          <>
+            <div className="flex items-baseline justify-between gap-3 text-footnote">
+              <span className="text-muted-foreground">{t("spentForecast")}</span>
+              <span className="tabular-nums">
+                <bdi className="font-semibold">{formatCurrency(cf.totalSpent)}</bdi> /{" "}
+                <bdi className="text-muted-foreground">{formatCurrency(cf.totalExpected)}</bdi>
+              </span>
+            </div>
             <div
-              className="bar-in h-full rounded-full transition-[width] duration-500 ease-out"
-              style={{ width: `${spentPct}%`, background: "var(--accent-color)" }}
-            />
-          </div>
+              className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--hover)]"
+              role="progressbar"
+              aria-valuenow={Math.round(spentPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t("spentForecast")}
+              aria-valuetext={t("meterText", {
+                spent: formatCurrency(cf.totalSpent),
+                expected: formatCurrency(cf.totalExpected),
+              })}
+            >
+              <div
+                className="bar-in h-full rounded-full transition-[width] duration-500 ease-out"
+                style={{ width: `${spentPct}%`, background: "var(--accent-color)" }}
+              />
+            </div>
+          </>
+        ) : (
+          <dl className="grid gap-3 rounded-2xl bg-[var(--hover)] px-4 py-3 text-footnote">
+            {(
+              [
+                ["received", received, "var(--ring-income)"],
+                ["spendingRing", cf.totalSpent, "var(--ring-spending)"],
+              ] as const
+            ).map(([label, value, color]) => (
+              <div key={label} className="grid grid-cols-[1fr_auto] items-baseline gap-y-1.5">
+                <dt>{t(label)}</dt>
+                <dd className="font-semibold tabular-nums" data-money>
+                  <bdi>
+                    {value < 0 ? "−" : ""}
+                    {formatCurrency(value)}
+                  </bdi>
+                </dd>
+                {scale > 0 && received >= 0 && cf.totalSpent >= 0 && (
+                  <div
+                    className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--hover)]"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `calc(100% * ${value} / ${scale})`, background: color }}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </dl>
         )}
       </div>
       {cardOnly && extra && <div className="mt-5 text-start">{extra}</div>}

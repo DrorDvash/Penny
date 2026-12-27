@@ -14,7 +14,12 @@ it.each([
 ] as const)(
   "shows a remaining estimate for offset %i and expected %i only when useful",
   (offset, totalExpected, show) => {
-    const cf = { totalSpent: 100, totalExpected, forecast: 0 } as Cashflow;
+    const cf = {
+      income: { received: 175 },
+      totalSpent: 100,
+      totalExpected,
+      forecast: 0,
+    } as Cashflow;
     renderWithQuery(
       <SimpleHomeHero
         cf={cf}
@@ -29,5 +34,10 @@ it.each([
       />,
     );
     expect(Boolean(screen.queryByRole("progressbar"))).toBe(show);
+    if (!show) {
+      expect(screen.getByText("home.simple.received")).toBeVisible();
+      expect(screen.getByText(/175/)).toBeVisible();
+      expect(screen.getByText("home.simple.spendingRing")).toBeVisible();
+    }
   },
 );
