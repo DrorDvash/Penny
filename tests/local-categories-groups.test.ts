@@ -490,3 +490,13 @@ it("allows removing an older manual mapping for a visible merchant", async () =>
   forgetGroup(ws, list[0].revision);
   expect(merchantPreview(ws).learned).toHaveLength(0);
 });
+
+it("never writes a bare bank narrative into older merchant memory", async () => {
+  const { ws, db } = setup();
+  const { recordMerchantCategory } = await import("@/server/lib/merchant-memory");
+  const cat = merchantPreview(ws).categories.find((c) => c.name === "Rental Income")!.id;
+  recordMerchantCategory(ws, "זיכוי מבנק לדוגמה", cat, "income", "user");
+  expect(
+    db.prepare("select count(*) n from merchant_categories where workspace_id=?").get(ws),
+  ).toEqual({ n: 0 });
+});

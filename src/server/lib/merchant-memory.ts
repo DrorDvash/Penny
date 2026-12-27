@@ -1,5 +1,6 @@
 import "server-only";
 
+import { bankNarrative } from "@/lib/merchant-selection";
 import { getDb } from "../db/index";
 import type { CategoryKind } from "@/lib/types";
 import {
@@ -36,6 +37,7 @@ export function lookupMerchantCategoriesBulk(
   const keys = new Set<string>();
   const candidates = new Map<string, { v2: string; v1: string }>();
   for (const d of descriptions) {
+    if (bankNarrative(d)) continue;
     const v2 = normalizeMerchantV2(d);
     const v1 = normalizeMerchantV1(d);
     const key = v2 || v1;
@@ -82,6 +84,7 @@ export function recordMerchantCategory(
   source: "user" | "approved-ai",
   replaceManual = source === "user",
 ): void {
+  if (bankNarrative(description)) return;
   const key = normalizeMerchant(description);
   if (!key || ambiguousKey(key)) return;
   getDb()

@@ -2243,7 +2243,7 @@
     "twoFaProgrammaticHint": "{bank} sends a one-time SMS code on first sync. We'll save a long-term token so future syncs don't need a fresh code.",
     "twoFaProgrammaticHintHasToken": "You already have a saved token.",
     "hapoalimRemember": "Remember this device",
-    "hapoalimRememberHint": "Penny stores an encrypted token on the server for this connection to reduce prompts. The bank can still request verification. Changes apply immediately. Turning this off removes the token from this connection.",
+    "hapoalimRememberHint": "Penny saves an encrypted token for this connection, including scheduled syncs. If the bank asks for a code, sync stops and Penny shows a notification. Turning this off deletes the token immediately.",
     "hapoalimRemembered": "Device state saved.",
     "hapoalimRememberPending": "Enabled. Sync manually to register the device.",
     "hapoalimForgotten": "Device memory turned off and token removed from this connection.",

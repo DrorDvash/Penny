@@ -331,10 +331,18 @@ function inventory(ws: number, transactionId?: number) {
     match = matchingRules(saved);
   const learned = [...learnedGroups(ws, saved, visible).values()];
   const picked = visible.find((r) => r.id === transactionId);
+  const memo = picked ? literal(picked.memo ?? "") : "";
+  const amount = picked ? amounts(picked) : "";
+  const eligibility = (r: Row) => ({
+    rank: match(r)[0]?.rank ?? 0,
+    sameMemo: !!memo && literal(r.memo ?? "") === memo,
+    sameAmount: !!amount && amounts(r) === amount,
+  });
   const buckets = new Map<string, Row[]>();
   for (const r of visible) {
-    if (!picked && isGeneric(r.description)) continue;
-    const key = exactKey(r) + (picked ? criteria(r, { matchMemo: true, matchAmount: true }) : "");
+    if (!picked && (isGeneric(r.description) || bankNarrative(r.description))) continue;
+    // Split only by eligibility, never by unrelated senders or amounts.
+    const key = digest([exactKey(r), eligibility(r)]);
     const bucket = buckets.get(key) ?? [];
     bucket.push(r);
     buckets.set(key, bucket);
@@ -350,15 +358,10 @@ function inventory(ws: number, transactionId?: number) {
         sourceId: sourceId(r),
         identity: identity(r.description),
         sensitive: bankNarrative(r.description),
-        sameMemo:
-          !!picked &&
-          !!literal(picked.memo ?? "") &&
-          literal(picked.memo ?? "") === literal(r.memo ?? ""),
-        sameAmount: !!picked && !!amounts(picked) && amounts(picked) === amounts(r),
+        ...eligibility(r),
         description: r.description,
         kind: r.kind,
         label: r.label,
-        rank: match(r)[0]?.rank ?? 0,
         picked: items.some((i) => i.id === transactionId),
         count: items.filter((i) => i.id !== transactionId && open(i)).length,
         automatic: items.filter((i) => i.id !== transactionId && automatic(i)).length,

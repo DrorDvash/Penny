@@ -1,4 +1,4 @@
-import { bankNarrative } from "../merchant-selection";
+import { bankNarrative, literal } from "../merchant-selection";
 import { dictionaryCategoryKey } from "@/lib/merchant-dictionary";
 import {
   feeCategoryKey,
@@ -55,12 +55,7 @@ const BUILTIN_MATCHERS: readonly RegExp[] = [
 
 /** Lowercase, strip bidi marks and punctuation noise, collapse spaces. */
 export function normalizeGenericText(description: string): string {
-  return description
-    .normalize("NFC")
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  return literal(description);
 }
 
 /** A brand, salary, card bill, loan, insurer or utility is specific and beats a generic word. */

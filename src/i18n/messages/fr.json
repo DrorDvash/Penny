@@ -2243,7 +2243,7 @@
     "twoFaProgrammaticHint": "{bank} envoie un code SMS à usage unique lors de la première synchronisation. Un jeton de longue durée sera enregistré pour que les suivantes ne demandent pas de nouveau code.",
     "twoFaProgrammaticHintHasToken": "Vous disposez déjà d’un jeton enregistré.",
     "hapoalimRemember": "Mémoriser cet appareil",
-    "hapoalimRememberHint": "Penny conserve un jeton chiffré sur le serveur pour cette connexion. La banque peut encore demander un code. Le changement est immédiat. La désactivation supprime le jeton de cette connexion.",
+    "hapoalimRememberHint": "Penny conserve un jeton chiffré pour cette connexion, y compris pour les synchronisations planifiées. Si la banque demande un code, la synchronisation s’arrête et Penny affiche une notification. La désactivation supprime immédiatement le jeton.",
     "hapoalimRemembered": "Appareil mémorisé.",
     "hapoalimRememberPending": "Option activée. Synchronisez manuellement pour enregistrer cet appareil.",
     "hapoalimForgotten": "Option désactivée et jeton supprimé de cette connexion.",

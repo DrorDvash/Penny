@@ -153,7 +153,7 @@ export function queryTransactions(
                 `SELECT t.charged_amount AS chargedAmount,
           t.charged_currency AS chargedCurrency, t.original_currency AS originalCurrency,
           t.kind, t.status, t.is_excluded AS isExcluded, t.business_share_pct AS businessSharePct,
-          (SELECT json_group_array(json_object('categoryId',a.category_id,'amount',a.amount_cents/100.0))
+          (SELECT json_group_array(json_object('categoryId',a.category_id,'amountCents',a.amount_cents))
           FROM transaction_allocations a WHERE a.transaction_id=t.id) AS allocationJson FROM transactions t ${where}`,
               )
               .iterate(...values) as Iterable<TotalRow>,

@@ -17,14 +17,23 @@ export type TotalRow = {
 function personalMinor(row: TotalRow, ids?: Set<number>) {
   const share = BigInt(100 - (row.businessSharePct ?? 0));
   if (share < 0n || share > 100n) throw Error("Invalid share");
-  const part = (value: number) => {
-    const n = BigInt(parseMoneyToMinor(String(value)));
+  const part = (minor: number) => {
+    if (!Number.isSafeInteger(minor)) throw Error("Invalid amount");
+    const n = BigInt(minor);
     return (((n < 0n ? -n : n) * share + 50n) / 100n) * (n < 0n ? -1n : 1n);
   };
-  const parts: TotalRow["allocations"] =
-    row.allocations ?? (row.allocationJson ? JSON.parse(row.allocationJson) : []);
-  if (row.kind !== "expense" || !parts?.length) return part(row.chargedAmount);
-  return parts.reduce((sum, a) => (ids && !ids.has(a.categoryId) ? sum : sum - part(a.amount)), 0n);
+  const parts: { categoryId: number; amountCents: number }[] = row.allocationJson
+    ? JSON.parse(row.allocationJson)
+    : (row.allocations ?? []).map((a) => ({
+        categoryId: a.categoryId,
+        amountCents: parseMoneyToMinor(String(a.amount)),
+      }));
+  if (row.kind !== "expense" || !parts.length)
+    return part(parseMoneyToMinor(String(row.chargedAmount)));
+  return parts.reduce(
+    (sum, a) => (ids && !ids.has(a.categoryId) ? sum : sum - part(a.amountCents)),
+    0n,
+  );
 }
 // Sum signed household amounts without converting FX.
 // Refunds offset expenses. Transfers, hidden rows and ambiguous units are disclosed separately.
