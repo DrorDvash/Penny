@@ -36,6 +36,7 @@ it("revisits old unassigned purchases across currencies without rewriting money 
     ["USD", "ILS", "USD"],
   ];
   const ids = cases.map(([charge, original]) => add(charge, original));
+  db.prepare("UPDATE transactions SET needs_review=1 WHERE id=?").run(ids[9]);
   const unknown = add("USD", "USD", "ZZQ UNKNOWN SHOP");
   addGenericPattern(1, "בדיקה כללית");
   const generic = add("EUR", "EUR", "שופרסל דיל בדיקה כללית");
@@ -78,6 +79,9 @@ it("revisits old unassigned purchases across currencies without rewriting money 
   for (const id of ids) expect(category.get(id)).toBe("Groceries");
   for (const id of protectedIds) expect(category.get(id)).toBeNull();
   expect(category.get(manual)).toBe("Restaurants");
+  expect(db.prepare("SELECT needs_review FROM transactions WHERE id=?").pluck().get(ids[9])).toBe(
+    1,
+  );
   expect(money()).toEqual(before);
   expect(spend()).toEqual(total);
 });

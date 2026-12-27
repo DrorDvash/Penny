@@ -110,7 +110,11 @@ export function categorizeWithStats(workspaceId: number) {
     }
     if (updates.length === 0) continue;
     batchUpdateCategories(workspaceId, updates);
-    batchSetNeedsReview(workspaceId, reviewFlags);
+    // Matching a category cannot clear an existing FX or possible-duplicate review.
+    batchSetNeedsReview(
+      workspaceId,
+      reviewFlags.filter((flag) => flag.needsReview),
+    );
     if (learned.length) incrementMerchantHits(workspaceId, learned);
     done += updates.length;
   }

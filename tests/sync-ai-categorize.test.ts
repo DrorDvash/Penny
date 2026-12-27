@@ -80,6 +80,16 @@ describe("AI categorization lane", () => {
     },
   );
 
+  it("keeps pre-existing FX review flags on a confident model match", async () => {
+    setWorkspaceSetting(1, "categorization_mode", "auto");
+    getDb().prepare("UPDATE transactions SET needs_review=1, charged_currency='USD'").run();
+    fake.provider = {
+      categorize: async () => [{ index: 0, categoryName: "Groceries", confidence: 7 }],
+    };
+    expect((await categorizeWithAI(1)).categorized).toBe(1);
+    expect(getDb().prepare("SELECT needs_review FROM transactions").pluck().get()).toBe(1);
+  });
+
   it("does nothing when no provider is configured", async () => {
     setGlobalSetting("ai_provider", "none");
     expect(await categorizeWithAI(1)).toEqual({ categorized: 0, warning: null });

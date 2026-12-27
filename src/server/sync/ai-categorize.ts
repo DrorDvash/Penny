@@ -135,7 +135,11 @@ export async function categorizeWithAI(
         }
         if (updates.length > 0) {
           batchUpdateCategories(workspaceId, updates);
-          batchSetNeedsReview(workspaceId, reviewFlags);
+          // Matching a category cannot clear an existing FX or possible-duplicate review.
+          batchSetNeedsReview(
+            workspaceId,
+            reviewFlags.filter((flag) => flag.needsReview),
+          );
           categorized += updates.length;
         }
       } catch (error) {
