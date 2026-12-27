@@ -178,6 +178,7 @@ function backfillMerchantKeys(db: Database.Database): { transactions: number; me
       }[];
       const groups = new Map<string, typeof rows>();
       for (const row of rows) {
+        if (row.merchant_key.startsWith("FFEXACT#")) continue;
         const key = keyFor(row.merchant_key);
         if (!key) continue;
         const group = groups.get(key) ?? [];

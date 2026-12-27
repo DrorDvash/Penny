@@ -1,4 +1,5 @@
 import "server-only";
+import { scopedMatches } from "@/server/db/queries/merchant-groups";
 
 import { categorizeRow } from "@/lib/import/categorize";
 import { planCategorization } from "@/lib/import/categorize-policy";
@@ -39,6 +40,7 @@ export function categorizeWithStats(workspaceId: number) {
     );
     const txns = getTransactionsForCategorization(workspaceId, ids);
     sources.generic += ids.length - txns.length;
+    const scoped = scopedMatches(workspaceId, ids);
     const memory = lookupMerchantCategoriesBulk(
       workspaceId,
       txns.map((t) => t.description),
@@ -70,7 +72,7 @@ export function categorizeWithStats(workspaceId: number) {
     const reviewFlags: { id: number; needsReview: boolean }[] = [];
     const learned: string[] = [];
     for (const t of txns) {
-      const remembered = memory.get(t.description);
+      const remembered = scoped.get(t.id) ?? memory.get(t.description);
       const decision = categorizeRow(
         {
           description: t.description,

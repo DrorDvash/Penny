@@ -1,0 +1,56 @@
+import { z } from "zod";
+import { NextResponse } from "next/server";
+import { ApiError, handle } from "@/server/lib/api-error";
+import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
+import { accessEnabled, currentUser } from "@/server/lib/user-access";
+import {
+  applyMerchantGroup,
+  forgetGroup,
+  merchantPreview,
+  undoMerchantGroup,
+} from "@/server/db/queries/merchant-groups";
+import { getDb } from "@/server/db";
+import { readBody } from "@/server/lib/import/request";
+
+const command = z.union([
+  z
+    .object({
+      revision: z.string().regex(/^[a-f0-9]{64}$/),
+      category: z.number().int().positive().safe(),
+      remember: z.boolean(),
+    })
+    .strict(),
+  z.object({ forget: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  z.object({ token: z.string().regex(/^merchant-[a-f0-9-]{36}$/) }).strict(),
+]);
+
+function scope(request: Request) {
+  const ws = getWorkspaceIdFromRequest(request);
+  const actor = accessEnabled() ? currentUser(request) : null;
+  if (accessEnabled() && !actor?.isAdmin) throw new ApiError("Forbidden", 403, "forbidden");
+  return { ws, actor: actor?.id ?? 0 };
+}
+
+export const GET = handle("rules/merchants", async (request: Request) => {
+  const { ws } = scope(request);
+  return NextResponse.json(merchantPreview(ws), {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+});
+export const POST = handle("rules/merchants", async (request: Request) => {
+  const parsed = command.safeParse(await readBody(request));
+  if (!parsed.success) throw new ApiError("Invalid selection", 400, "bad_json");
+  const body = parsed.data;
+  return getDb()
+    .transaction(() => {
+      const { ws, actor } = scope(request);
+      return NextResponse.json(
+        "forget" in body
+          ? forgetGroup(ws, body.forget)
+          : "token" in body
+            ? undoMerchantGroup(ws, actor, body.token)
+            : applyMerchantGroup(ws, actor, body.revision, body.category, body.remember),
+      );
+    })
+    .immediate();
+});

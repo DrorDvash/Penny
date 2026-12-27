@@ -1,0 +1,286 @@
+import "server-only";
+import { createHash, randomUUID } from "node:crypto";
+import { isGeneric } from "@/lib/import/generic";
+import { getDb } from "@/server/db";
+import { ApiError } from "@/server/lib/api-error";
+import { isGeneric as customGeneric, listGenericPatterns } from "@/server/lib/generic-descriptions";
+import { getAllCategories } from "./categories";
+
+type Kind = "income" | "expense";
+type Row = {
+  id: number;
+  account: number;
+  credential: number | null;
+  provider: string;
+  label: string;
+  description: string;
+  kind: Kind;
+  date: string;
+  revision: string;
+  review: number;
+  category: number | null;
+  source: string | null;
+  origin: string;
+  reasons: string | null;
+  confidence: number | null;
+  ai: number | null;
+};
+
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+// Uppercase namespace cannot be produced by the lowercasing merchant normalizers.
+// Account, connection and direction stay distinct even for identical descriptions.
+function exactKey(row: Row) {
+  return (
+    "FFEXACT#" + digest([row.account, row.credential, row.provider, row.kind, row.description])
+  );
+}
+
+function conflict(): never {
+  throw new ApiError("Selection changed. Refresh and try again.", 409, "conflict");
+}
+
+// Workspace rules are shared. Never expose private or totals-only sources here,
+// including to the server administrator. Recheck all rows on apply and undo.
+function rows(ws: number, ids?: number[], undo = false): Row[] {
+  const custom = listGenericPatterns(ws);
+  const result = getDb()
+    .prepare(
+      `
+   SELECT t.id,t.account_id AS account,t.credential_id AS credential,t.provider,
+     coalesce(nullif(n.value,''),nullif(b.label,''),t.provider) ||
+       CASE WHEN length(a.number)>=4 THEN ' · ' || substr(a.number,-4) ELSE '' END AS label,
+     t.description,t.kind,t.date,t.updated_at AS revision,t.needs_review AS review,
+     t.category_id AS category,t.category_source AS source,t.category_origin AS origin,
+     t.category_reasons_json AS reasons,t.category_confidence AS confidence,t.ai_confidence AS ai
+   FROM transactions t
+   JOIN accounts a ON a.workspace_id=t.workspace_id AND a.id=t.account_id
+   LEFT JOIN workspace_settings n ON n.workspace_id=a.workspace_id AND n.key='transaction_card_name:' || a.id
+   LEFT JOIN account_shares s ON s.workspace_id=a.workspace_id AND s.account_id=a.id
+   LEFT JOIN bank_credentials b ON b.id=t.credential_id AND b.workspace_id=t.workspace_id
+   WHERE t.workspace_id=? AND (s.id IS NULL OR s.visibility='shared')
+     AND (t.credential_id IS NULL OR b.credential_visibility='shared')
+     AND t.status='completed' AND t.deleted_at IS NULL AND t.is_excluded=0
+     AND t.kind IN ('expense','income') AND t.flow_type=t.kind
+     AND t.transfer_pair_id IS NULL AND t.linked_txn_id IS NULL
+     AND NOT EXISTS (SELECT 1 FROM transaction_allocations x WHERE x.transaction_id=t.id)
+     ${undo ? "" : "AND t.category_id IS NULL AND t.category_source IS NOT 'user'"}
+     ${ids ? "AND t.id IN (SELECT value FROM json_each(?))" : ""}
+   ORDER BY t.date DESC,t.id DESC`,
+    )
+    .all(ws, ...(ids ? [JSON.stringify(ids)] : [])) as Row[];
+  return result.filter((r) => !isGeneric(r.description) && !customGeneric(r.description, custom));
+}
+
+function mappings(ws: number) {
+  const items = getDb()
+    .prepare(
+      "SELECT id,merchant_key AS key, category_id AS category, kind FROM merchant_categories WHERE workspace_id=? AND merchant_key GLOB 'FFEXACT#*'",
+    )
+    .all(ws) as { id: number; key: string; category: number; kind: Kind }[];
+  return new Map(items.map((m) => [m.key, m]));
+}
+
+export function scopedMatches(ws: number, ids: number[]) {
+  const saved = mappings(ws);
+  const hits = new Map<number, { categoryId: number; merchantKey: string; kind: Kind }>();
+  if (saved.size && ids.length)
+    for (const row of rows(ws, ids)) {
+      const key = exactKey(row);
+      const entry = saved.get(key);
+      if (entry?.kind === row.kind)
+        hits.set(row.id, { categoryId: entry.category, merchantKey: key, kind: row.kind });
+    }
+  return hits;
+}
+
+function groups(ws: number) {
+  const byKey = new Map<string, Row[]>();
+  for (const row of rows(ws)) {
+    const key = exactKey(row);
+    const group = byKey.get(key) ?? [];
+    group.push(row);
+    byKey.set(key, group);
+  }
+  return [...byKey]
+    .map(([key, items]) => ({ key, items, revision: digest([ws, items]) }))
+    .sort((a, b) => b.items.length - a.items.length);
+}
+
+function learnedGroups(ws: number, saved: ReturnType<typeof mappings>) {
+  const result = new Map<
+    string,
+    { revision: string; description: string; kind: Kind; label: string; category: number }
+  >();
+  if (saved.size)
+    for (const row of rows(ws, undefined, true)) {
+      const key = exactKey(row);
+      const match = saved.get(key);
+      if (match && !result.has(key)) {
+        const { description, kind, label } = row;
+        result.set(key, {
+          revision: digest([ws, key, match.category, match.id]),
+          description,
+          kind,
+          label,
+          category: match.category,
+        });
+      }
+    }
+  return result;
+}
+
+export function forgetGroup(ws: number, revision: string) {
+  const db = getDb();
+  return db
+    .transaction(() => {
+      const found = [...learnedGroups(ws, mappings(ws))].find(([, g]) => g.revision === revision);
+      if (!found) return conflict();
+      db.prepare("DELETE FROM merchant_categories WHERE workspace_id=? AND merchant_key=?").run(
+        ws,
+        found[0],
+      );
+      return { ok: true };
+    })
+    .immediate();
+}
+
+export function merchantPreview(ws: number) {
+  const categories = getAllCategories(ws, undefined, { leavesOnly: true }).map(
+    ({ id, name, kind }) => ({ id, name, kind }),
+  );
+  const saved = mappings(ws);
+  return {
+    categories,
+    learned: [...learnedGroups(ws, saved).values()],
+    groups: groups(ws).map(({ key, items, revision }) => {
+      const { label, description, kind, date } = items[0];
+      return {
+        revision,
+        label,
+        description,
+        kind,
+        count: items.length,
+        first: items[items.length - 1].date,
+        last: date,
+        canRemember: !saved.has(key),
+      };
+    }),
+  };
+}
+
+type Snapshot = {
+  actor: number;
+  before: Pick<Row, "id" | "source" | "origin" | "reasons" | "confidence" | "ai">[];
+  after: string;
+  learned: { id: number; key: string } | null;
+  category: number;
+};
+
+export function applyMerchantGroup(
+  ws: number,
+  actor: number,
+  revision: string,
+  category: number,
+  remember: boolean,
+) {
+  const db = getDb();
+  return db
+    .transaction(() => {
+      const group = groups(ws).find((g) => g.revision === revision);
+      if (!group) return conflict();
+      const { key, items } = group;
+      const kind = items[0].kind;
+      if (!getAllCategories(ws, kind, { leavesOnly: true }).some((c) => c.id === category))
+        return conflict();
+      let learned: Snapshot["learned"] = null;
+      if (remember) {
+        if (mappings(ws).has(key)) return conflict();
+        const inserted = db
+          .prepare(
+            "INSERT INTO merchant_categories(workspace_id,merchant_key,category_id,kind,source) VALUES(?,?,?,?,'user')",
+          )
+          .run(ws, key, category, kind);
+        learned = { id: Number(inserted.lastInsertRowid), key };
+      }
+      const update =
+        db.prepare(`UPDATE transactions SET category_id=?,category_source='user',category_origin='user',
+   category_reasons_json=NULL,category_confidence=NULL,ai_confidence=NULL,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')
+   WHERE workspace_id=? AND id=? AND category_id IS NULL AND category_source IS NOT 'user'`);
+      for (const item of items) if (update.run(category, ws, item.id).changes !== 1) conflict();
+      const token = "merchant-" + randomUUID();
+      const after = rows(
+        ws,
+        items.map((r) => r.id),
+        true,
+      );
+      if (after.length !== items.length) conflict();
+      const snapshot: Snapshot = {
+        actor,
+        before: items.map(({ id, source, origin, reasons, confidence, ai }) => ({
+          id,
+          source,
+          origin,
+          reasons,
+          confidence,
+          ai,
+        })),
+        after: digest(after),
+        learned,
+        category,
+      };
+      db.prepare(
+        "DELETE FROM reconcile_undo WHERE workspace_id=? AND token LIKE 'merchant-%' AND created_at<datetime('now','-1 day')",
+      ).run(ws);
+      db.prepare("INSERT INTO reconcile_undo(token,workspace_id,before_json) VALUES(?,?,?)").run(
+        token,
+        ws,
+        JSON.stringify(snapshot),
+      );
+      return { token, count: items.length };
+    })
+    .immediate();
+}
+
+export function undoMerchantGroup(ws: number, actor: number, token: string) {
+  const db = getDb();
+  return db
+    .transaction(() => {
+      const saved = db
+        .prepare(
+          "SELECT before_json AS data FROM reconcile_undo WHERE workspace_id=? AND token=? AND token LIKE 'merchant-%' AND created_at>=datetime('now','-1 day')",
+        )
+        .get(ws, token) as { data: string } | undefined;
+      if (!saved) return conflict();
+      const snap = JSON.parse(saved.data) as Snapshot;
+      if (
+        snap.actor !== actor ||
+        digest(
+          rows(
+            ws,
+            snap.before.map((r) => r.id),
+            true,
+          ),
+        ) !== snap.after
+      )
+        conflict();
+      const restore =
+        db.prepare(`UPDATE transactions SET category_id=NULL,category_source=?,category_origin=?,category_reasons_json=?,
+    category_confidence=?,ai_confidence=?,updated_at=datetime('now') WHERE id=? AND workspace_id=? AND category_id=? AND category_source='user'`);
+      for (const r of snap.before)
+        if (
+          restore.run(r.source, r.origin, r.reasons, r.confidence, r.ai, r.id, ws, snap.category)
+            .changes !== 1
+        )
+          conflict();
+      if (snap.learned)
+        db.prepare(
+          "DELETE FROM merchant_categories WHERE workspace_id=? AND merchant_key=? AND category_id=? AND id=?",
+        ).run(ws, snap.learned.key, snap.category, snap.learned.id);
+      db.prepare("DELETE FROM reconcile_undo WHERE workspace_id=? AND token=?").run(ws, token);
+      return { count: snap.before.length };
+    })
+    .immediate();
+}

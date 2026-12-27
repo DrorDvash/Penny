@@ -121,7 +121,7 @@ export function SyncProgressDialog({
             </div>
             {stats && (
               <div className="mt-3 space-y-1 text-center text-xs text-muted-foreground">
-                {summary.categorized > 0 && <p>{t("categorySources", stats)}</p>}
+                <p>{t("categorySources", stats)}</p>
                 {(stats.generic > 0 || unmatched > 0) && (
                   <p>{t("categoryRemaining", { generic: stats.generic, unmatched })}</p>
                 )}

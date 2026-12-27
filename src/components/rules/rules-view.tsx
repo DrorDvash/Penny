@@ -1,5 +1,6 @@
 "use client";
 
+import { MerchantGroups } from "./merchant-groups";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -203,6 +204,7 @@ export function RulesView({
       description={t("description")}
       icon={<ListFilter aria-hidden />}
     >
+      {mode === "legacy" && <MerchantGroups />}
       <SettingCard title={t("add")}>
         <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">

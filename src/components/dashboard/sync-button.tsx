@@ -34,14 +34,6 @@ export function SyncButton({
   const [aiWarning, setAiWarning] = useState<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
 
-  useEffect(() => {
-    if (!done || !dialogOpen) return;
-    if (aiWarning || rows.some((row) => row.provider === "hapoalim" && row.status === "error"))
-      return;
-    const t = setTimeout(() => setDialogOpen(false), summary?.categoryStats ? 8000 : 3500);
-    return () => clearTimeout(t);
-  }, [done, dialogOpen, aiWarning, rows, summary]);
-
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
   }, []);

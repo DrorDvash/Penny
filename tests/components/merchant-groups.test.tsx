@@ -1,0 +1,61 @@
+import { it, vi, expect } from "vitest";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithQuery } from "./helpers";
+import { MerchantGroups } from "@/components/rules/merchant-groups";
+import { fetchJSON } from "@/lib/api/core";
+
+vi.mock("@/lib/api/core", () => ({
+  fetchJSON: vi.fn(),
+  jsonBody: (method: string, body: unknown) => ({ method, body }),
+}));
+it("requires selection and confirmation, offers opt-in memory and undo", async () => {
+  const user = userEvent.setup();
+  const data = {
+    categories: [
+      { id: 1, kind: "expense", name: "Test category" },
+      { id: 2, kind: "income", name: "Income only" },
+    ],
+    learned: [],
+    groups: [
+      {
+        description: "ספק Test",
+        kind: "expense",
+        revision: "one",
+        count: 4,
+        canRemember: true,
+        label: "Example",
+        first: "2025-01-01",
+        last: "2026-01-01",
+      },
+    ],
+  };
+  const load = vi
+    .mocked(fetchJSON)
+    .mockResolvedValueOnce(data)
+    .mockResolvedValueOnce({ count: 4, token: "token" })
+    .mockResolvedValueOnce({ ...data, groups: [] })
+    .mockResolvedValueOnce({ count: 4 })
+    .mockResolvedValueOnce(data);
+  renderWithQuery(<MerchantGroups />);
+  expect(load).not.toHaveBeenCalled();
+  await user.click(screen.getByText("rules.groupOpen"));
+  await user.click(await screen.findByText("ספק Test"));
+  expect(screen.queryByText("Income only")).toBeNull();
+  expect(screen.getByText("rules.groupApply")).toBeDisabled();
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  await user.selectOptions(screen.getByRole("combobox"), "1");
+  await user.click(screen.getByRole("checkbox"));
+  expect(load).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText("rules.groupApply"));
+  expect(load).toHaveBeenNthCalledWith(2, "/api/rules/merchants", {
+    method: "POST",
+    body: { revision: "one", category: 1, remember: true },
+  });
+  await user.click(await screen.findByText("rules.groupUndo"));
+  expect(load).toHaveBeenNthCalledWith(4, "/api/rules/merchants", {
+    method: "POST",
+    body: { token: "token" },
+  });
+  expect(await screen.findByText("ספק Test")).toBeInTheDocument();
+});
