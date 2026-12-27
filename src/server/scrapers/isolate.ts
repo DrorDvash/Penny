@@ -20,6 +20,7 @@ export function scraperIsolationMode(
 }
 
 interface SmsChannel {
+  remember?: (token: string) => boolean;
   signal: AbortSignal;
   ask: (step: number, worker: AbortSignal) => Promise<string>;
 }
@@ -190,6 +191,7 @@ function runChild(
     const worker = new AbortController();
     let stdout = "";
     let stderr = "";
+    let device: string | undefined;
     let settled = false;
     const finish = (outcome: ChildOutcome) => {
       if (settled) return;
@@ -216,6 +218,20 @@ function runChild(
       if (sms.signal.aborted) return cancel();
       child.on("message", (msg) => {
         if (settled) return;
+        if (typeof msg === "object" && msg && "type" in msg && msg.type === "hapoalim-device") {
+          if (
+            !sms.remember ||
+            waiting ||
+            device ||
+            !("token" in msg) ||
+            typeof msg.token !== "string" ||
+            msg.token.length > 16384 ||
+            !/^v1\.[a-zA-Z0-9_-]+$/.test(msg.token)
+          )
+            return cancel();
+          device = msg.token;
+          return;
+        }
         if (msg !== "hapoalim-sms" || waiting || ++step > 2) return cancel();
         waiting = true;
         void sms
@@ -253,8 +269,17 @@ function runChild(
       });
     });
     child.on("close", (code) => {
+      if (settled) return;
+      const payload = parsePayload(stdout);
+      if (device && code === 0 && payload?.ok && payload.result && sms?.remember) {
+        try {
+          if (sms.signal.aborted || !sms.remember(device)) return cancel();
+        } catch {
+          return cancel();
+        }
+      }
       finish({
-        payload: parsePayload(stdout),
+        payload,
         stderr,
         code,
         timedOut: false,
@@ -285,7 +310,12 @@ function warnFallback(reason: string): void {
 }
 
 async function inProcess(job: ScrapeJob): Promise<ScrapeResult> {
-  return scrapeBank(job.workspaceId, job.provider, job.credentials, job.startDate, {
+  // The non-SMS browser connector must not receive device state.
+  const credentials =
+    job.provider === "hapoalim"
+      ? { userCode: job.credentials.userCode, password: job.credentials.password }
+      : job.credentials;
+  return scrapeBank(job.workspaceId, job.provider, credentials, job.startDate, {
     manualTwoFactor: job.manualTwoFactor,
     workspaceShowBrowser: job.workspaceShowBrowser,
   });
@@ -295,7 +325,17 @@ function jobJson(job: ScrapeJob): string {
   return JSON.stringify({
     workspaceId: job.workspaceId,
     provider: job.provider,
-    credentials: job.credentials,
+    credentials:
+      job.provider === "hapoalim"
+        ? {
+            userCode: job.credentials.userCode,
+            password: job.credentials.password,
+            ...(job.hapoalimSms?.remember && job.credentials.otpLongTermToken
+              ? { otpLongTermToken: job.credentials.otpLongTermToken }
+              : {}),
+          }
+        : job.credentials,
+    ...(job.hapoalimSms?.remember ? { rememberDevice: true } : {}),
     startDate: job.startDate.toISOString(),
     ...(job.hapoalimSms
       ? { hapoalimSms: true, hapoalimHistory: job.hapoalimHistory === true }

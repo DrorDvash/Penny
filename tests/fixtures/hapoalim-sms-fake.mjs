@@ -13,6 +13,14 @@ export function createScraper(options) {
         persistentOtpToken: "must-not-leave-worker",
         accounts: [{ accountNumber: "fixture", txns: [] }],
       };
+      if (credentials.userCode === "remember" || credentials.userCode === "remember-gap") {
+        if (credentials.otpLongTermToken === "v1.syntheticFirst")
+          return { ...ok, persistentOtpToken: "v1.syntheticNext" };
+        if (credentials.otpLongTermToken === "v1.syntheticNext")
+          return { ...ok, persistentOtpToken: "v1.syntheticNext" };
+        if (credentials.otpLongTermToken) throw Error("Unexpected saved state");
+        ok.persistentOtpToken = "v1.syntheticFirst";
+      }
       if (credentials.userCode === "no-challenge") return ok;
       const first = await options.otpCodeRetriever("ignored");
       if (first !== "001234") throw Error("synthetic rejection: " + first);
@@ -54,6 +62,7 @@ export function createScraper(options) {
       }
       const coverage = new Map([
         ["quiet", { status: "unproven", reason: "boundDidNotMove" }],
+        ["remember-gap", { status: "unproven", reason: "boundDidNotMove" }],
         ["pages", { status: "lowerBoundReached", caveats: ["paginationStoppedEarly"] }],
         ["rows", { status: "lowerBoundReached", caveats: ["mappingRejectedRows"] }],
       ]).get(credentials.userCode);

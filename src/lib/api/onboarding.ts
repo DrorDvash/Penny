@@ -65,7 +65,11 @@ export function saveBankCredentials(
 
 export function updateIntegrationSettings(
   credentialId: number,
-  updates: { requiresManualTwoFactor?: boolean; resetTwoFactorToken?: boolean },
+  updates: {
+    requiresManualTwoFactor?: boolean;
+    resetTwoFactorToken?: boolean;
+    rememberHapoalimDevice?: boolean;
+  },
 ) {
   return fetchJSON<{ success: boolean }>(`/api/integrations/${credentialId}`, {
     method: "PATCH",

@@ -14,6 +14,8 @@ interface TwoFactorSectionProps {
   info: BankProviderInfo;
   requiresManualTwoFactor: boolean;
   hasTwoFactorToken?: boolean;
+  rememberDevice?: boolean;
+  onRememberDevice?: (enabled: boolean) => void;
   onChangeManualFlag: (next: boolean) => void;
   onResetToken?: () => void;
   resetPending?: boolean;
@@ -28,6 +30,8 @@ export function TwoFactorSection({
   info,
   requiresManualTwoFactor,
   hasTwoFactorToken = false,
+  rememberDevice,
+  onRememberDevice,
   onChangeManualFlag,
   onResetToken,
   resetPending = false,
@@ -78,6 +82,34 @@ export function TwoFactorSection({
         <p className="text-xs text-muted-foreground">{t("twoFaProgrammaticNote", { bank })}</p>
       ) : null}
 
+      {info.id === "hapoalim" &&
+      data?.hapoalimEnabled &&
+      requiresManualTwoFactor &&
+      rememberDevice !== undefined &&
+      onRememberDevice ? (
+        <div className="space-y-2 border-t border-border/60 pt-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="hapoalim-remember" className="text-sm font-medium">
+              {t("hapoalimRemember")}
+            </Label>
+            <Switch
+              id="hapoalim-remember"
+              checked={rememberDevice}
+              onCheckedChange={onRememberDevice}
+              disabled={resetPending}
+              aria-describedby="hapoalim-remember-help"
+            />
+          </div>
+          <p id="hapoalim-remember-help" className="text-xs text-muted-foreground">
+            {t("hapoalimRememberHint")}
+          </p>
+          {rememberDevice && (
+            <p role="status" className="text-xs font-medium">
+              {t(hasTwoFactorToken ? "hapoalimRemembered" : "hapoalimRememberPending")}
+            </p>
+          )}
+        </div>
+      ) : null}
       {showResetButton && supportsProgrammatic && hasTwoFactorToken ? (
         <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
           <div>

@@ -1,4 +1,5 @@
 import "server-only";
+import { setHapoalimDevice } from "@/server/db/queries/bank-credentials";
 import { randomUUID } from "node:crypto";
 import { accessEnabled, currentUser } from "@/server/lib/user-access";
 import { pennyEnv } from "@/lib/legacy-names";
@@ -34,7 +35,7 @@ function owner(request: Request, workspaceId: number): Owner | null {
   return { tab, workspaceId, userId: user?.id ?? null };
 }
 
-function matches(item: Challenge, caller: Owner) {
+function matches(item: Owner, caller: Owner) {
   return (
     item.workspaceId === caller.workspaceId &&
     item.userId === caller.userId &&
@@ -65,11 +66,25 @@ export function answerHapoalimSms(
   return true;
 }
 
-export function hapoalimChannel(request: Request | undefined, workspaceId: number) {
+export function hapoalimChannel(
+  request: Request | undefined,
+  workspaceId: number,
+  saved?: { id: number; credentials: Record<string, string> },
+) {
   if (!request) return undefined;
   const caller = owner(request, workspaceId);
   if (!caller) return undefined;
+  const revision = saved?.credentials.hapoalimDeviceTokenGrant;
+  const remember =
+    saved && revision
+      ? (token: string) => {
+          const active = owner(request, workspaceId);
+          if (request.signal.aborted || !active || !matches(caller, active)) return false;
+          return setHapoalimDevice(workspaceId, saved.id, true, { revision, token });
+        }
+      : undefined;
   return {
+    remember,
     signal: request.signal,
     ask: (step: number, worker: AbortSignal) =>
       new Promise<string>((resolve, reject) => {

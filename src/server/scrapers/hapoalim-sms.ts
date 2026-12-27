@@ -70,6 +70,7 @@ export async function scrapeHapoalimSms(
   credentials: Record<string, string>,
   startDate: Date,
   ask: () => Promise<string>,
+  remember?: (token: string) => Promise<void>,
 ): Promise<ScrapeResult> {
   if (!credentials.userCode || !credentials.password) return fail("hapoalimUnknown");
   let authenticated = false;
@@ -92,10 +93,16 @@ export async function scrapeHapoalimSms(
     }).scrape({
       userCode: credentials.userCode,
       password: credentials.password,
+      ...(remember && credentials.otpLongTermToken
+        ? { otpLongTermToken: credentials.otpLongTermToken }
+        : {}),
       otpCodeRetriever: retrieve,
     });
     if (!result.success)
       return rejected(result.errorType, authenticated, prompts, result.errorMessage);
+    // Device enrollment and transaction completeness are separate decisions.
+    // Accept only the library's explicit persistent result, never the auth callback payload.
+    if (remember && result.persistentOtpToken) await remember(result.persistentOtpToken);
     if (!result.accounts?.length) return fail("hapoalimNoAccounts");
     authenticated = true;
     const mapped = toScrapeResult(result);

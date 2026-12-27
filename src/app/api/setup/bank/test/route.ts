@@ -80,7 +80,10 @@ export const POST = handle("setup/bank/test", async (request: Request) => {
       ? getRequiresManualTwoFactor(workspaceId, credentialId)
       : usesHapoalimSms(provider, body.requiresManualTwoFactor === true);
   const sms = usesHapoalimSms(provider, manualTwoFactor);
-  const channel = sms ? hapoalimChannel(request, workspaceId) : undefined;
+  // Never enroll or reuse device state on a test with browser-supplied fields.
+  const saved =
+    !supplied && credentialId !== undefined ? { id: credentialId, credentials } : undefined;
+  const channel = sms ? hapoalimChannel(request, workspaceId, saved) : undefined;
   if (sms && !channel)
     return NextResponse.json(
       { success: false, message: "Start verification in Penny." },

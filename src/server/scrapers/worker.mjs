@@ -51,7 +51,17 @@ async function main() {
         });
         process.send("hapoalim-sms");
       });
-    const result = await scrapeHapoalimSms(job.credentials, new Date(job.startDate), ask);
+    // Device state travels solely over the private IPC channel, outside stdout and ScrapeResult.
+    const remember =
+      job.rememberDevice === true
+        ? (token) =>
+            new Promise((resolve, reject) => {
+              process.send({ type: "hapoalim-device", token }, (error) =>
+                error ? reject(error) : resolve(),
+              );
+            })
+        : undefined;
+    const result = await scrapeHapoalimSms(job.credentials, new Date(job.startDate), ask, remember);
     reply({ ok: true, result });
     process.disconnect();
     return;

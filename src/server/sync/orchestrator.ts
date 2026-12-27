@@ -228,7 +228,10 @@ export async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeR
   }
 
   if (usesHapoalimSms(provider, manualTwoFactor)) {
-    const channel = hapoalimChannel(args.interactiveRequest, workspaceId);
+    const channel = hapoalimChannel(args.interactiveRequest, workspaceId, {
+      id: credentialId,
+      credentials,
+    });
     if (!channel)
       return {
         success: false,
