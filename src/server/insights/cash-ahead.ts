@@ -1,4 +1,5 @@
 import "server-only";
+import { externallyPaidCards } from "./accounts-forecast";
 import { bankObligations } from "./obligations";
 import { addDays } from "@/lib/balance-forecast";
 import { cashReserve } from "@/server/db/queries/financial-control";
@@ -18,12 +19,13 @@ const BANKS = BANK_PROVIDERS.filter((b) => b.kind === "bank").map((b) => b.id);
 export function computeCashAhead(ws: number, today: string): CashAhead {
   const balances = listAccountBalances(ws);
   const i = loadInsights(ws, today, Number(process.env.CARD_BILLING_DAY) || 10);
+  const external = externallyPaidCards(ws);
   const bills = forecastCards({
     today,
     cards: i.cards,
     series: i.series,
     installments: i.installments,
-  });
+  }).filter((b) => !b.account || !external.has(b.account));
   const payday = getPlan(ws).monthStartDay;
   const { monthlyIncome } = getMonthlyAverages(ws);
   const monthStart = `${today.slice(0, 7)}-01`;

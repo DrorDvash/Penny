@@ -208,6 +208,8 @@ export interface AccountsForecast {
   warnings: { account: string; name: string; date: string; amount: number }[];
 }
 
+export const EXTERNAL_BANK = "__external_bank__";
+
 /** Which bank pays a card's monthly statement, and whether we worked it out or the user set it. */
 export interface CardBankLink {
   card: string;
