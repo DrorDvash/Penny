@@ -364,6 +364,7 @@ async function syncOneCredential(
     };
   }
   const syncRunId = createSyncRun(workspaceId, provider, meta.id, toLocalISODate(startDate));
+  let savingHapoalim = false;
   // Anything that throws after the run exists still closes it as failed, so it never stays "running" and
   // the next run can tell this connection was already failing.
   try {
@@ -414,6 +415,7 @@ async function syncOneCredential(
       };
     }
 
+    savingHapoalim = usesHapoalimSms(provider, manualTwoFactor);
     const saved = storeScrapeResult(workspaceId, provider, meta.id, syncRunId, result, startDate, {
       mode,
     });
@@ -433,7 +435,11 @@ async function syncOneCredential(
       postProcessJobId: saved.postProcessJobId ?? undefined,
     };
   } catch (err) {
-    const message = err instanceof Error ? redactError(err) : "Unknown scrape error";
+    const message = savingHapoalim
+      ? SYNC_ERRORS.hapoalimSave
+      : err instanceof Error
+        ? redactError(err)
+        : "Unknown scrape error";
     failSyncRun(syncRunId, message);
     const errorCode = classifyProviderError(message);
     recordProviderFailure(workspaceId, meta.id, errorCode);

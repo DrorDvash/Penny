@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: combined pilot and Hapoalim SMS changes",
-  "reviewedAt": "2026-12-26",
+  "scope": "app: combined pilot with Hapoalim sync outcomes",
+  "reviewedAt": "2026-12-27",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "8135ebea4211c59b55483e8efe32d7dec3fa5c4889a357b22fc9145d083d8c5d",
+    "app": "47ad49cf1f573be22fe5e0d2bce58a2c1d65fa0274f960ccb060e08457a8678a",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

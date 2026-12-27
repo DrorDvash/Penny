@@ -1,6 +1,16 @@
 // Sync errors are stored as English text ("<message> (<scraper detail>)").
 // The UI matches the message back to its key here and shows the translation from the `syncErrors` messages.
 export const SYNC_ERRORS = {
+  hapoalimLogin: "Hapoalim could not verify the login code.",
+  hapoalimDevice: "Hapoalim could not confirm device registration with the second code.",
+  hapoalimRead: "Hapoalim sign-in succeeded, but Penny could not read the account data.",
+  hapoalimNoAccounts: "Hapoalim returned no accounts to sync.",
+  hapoalimCoverage:
+    "Penny could not verify the full Hapoalim date range. No transactions were imported from this attempt.",
+  hapoalimUnknown: "The Hapoalim connector stopped without confirming sign-in.",
+  hapoalimStopped: "The Hapoalim verification process was cancelled, expired or unavailable.",
+  hapoalimSave:
+    "Penny received Hapoalim data but could not finish saving or processing it. Check existing transactions before another sync.",
   botBlocked:
     "The bank's bot protection blocked this sync. It usually clears after a few hours (often overnight). Wait and try again.",
   isracardIdMismatch:

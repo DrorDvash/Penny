@@ -1,4 +1,5 @@
 import "server-only";
+import { SYNC_ERRORS } from "@/lib/sync-errors";
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -310,7 +311,7 @@ function jobJson(job: ScrapeJob): string {
 export async function scrapeBankIsolated(job: ScrapeJob): Promise<ScrapeResult> {
   const mode = scraperIsolationMode();
   if (job.hapoalimSms) {
-    const unavailable = failure("Hapoalim verification cancelled, expired or unavailable.", false);
+    const unavailable = failure(SYNC_ERRORS.hapoalimStopped, false);
     if (
       job.provider !== "hapoalim" ||
       !job.manualTwoFactor ||
@@ -325,6 +326,7 @@ export async function scrapeBankIsolated(job: ScrapeJob): Promise<ScrapeResult> 
       Math.min(350_000, timeoutFor(true)),
       job.hapoalimSms,
     );
+    if (outcome.timedOut) return failure(SYNC_ERRORS.timeout, false);
     return outcome.payload?.ok && outcome.payload.result ? outcome.payload.result : unavailable;
   }
   if (mode === "off") return inProcess(job);

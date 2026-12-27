@@ -1,4 +1,5 @@
 import path from "node:path";
+import { SYNC_ERRORS } from "@/lib/sync-errors";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { GET, POST } from "@/app/api/sync/otp/route";
 import { POST as testBank } from "@/app/api/setup/bank/test/route";
@@ -86,6 +87,48 @@ describe("Hapoalim SMS", () => {
       expect(pendingHapoalimSms(request(), 1)).toBeUndefined();
     },
     12000,
+  );
+  it.each([
+    ["fixture", "001234", "hapoalimDevice"],
+    ["read-error", "009876", "hapoalimRead"],
+    ["no-accounts", "009876", "hapoalimNoAccounts"],
+    ["short-coverage", "009876", "hapoalimCoverage"],
+  ] as const)(
+    "reports a safe sync failure for %s",
+    async (userCode, second, key) => {
+      const credentials = { ...setup.credentials, userCode };
+      async function answerBoth() {
+        for (const [i, code] of ["001234", second].entries()) {
+          const challengeId = await prompt(i + 1);
+          expect((await POST(request({ challengeId, code }))).ok).toBe(true);
+        }
+      }
+      if (userCode === "short-coverage") {
+        const check = testBank(request({ ...setup, credentials }));
+        await answerBoth();
+        expect((await (await check).json()).success).toBe(true);
+      }
+      const pending = runScrapeForProvider({
+        workspaceId: 1,
+        workspaceName: "Test",
+        credentialId: 5,
+        provider: "hapoalim",
+        credentials,
+        startDate: new Date(Date.now() - 90 * 86400000),
+        syncRunId: 1,
+        manualTwoFactor: true,
+        send: vi.fn(),
+        interactiveRequest: request(),
+      });
+      await answerBoth();
+      expect(await pending).toEqual({
+        success: false,
+        accounts: [],
+        errorMessage: SYNC_ERRORS[key],
+        retryable: false,
+      });
+    },
+    16000,
   );
   it("uses separate one-shot challenges for testing a new login in the real worker", async () => {
     const pending = testBank(request(setup));

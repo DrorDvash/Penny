@@ -574,6 +574,14 @@
     "showDetails": "Détails techniques"
   },
   "syncErrors": {
+    "hapoalimLogin": "La banque Hapoalim n’a pas pu vérifier le code de connexion.",
+    "hapoalimDevice": "La banque Hapoalim n’a pas pu confirmer l’enregistrement de l’appareil avec le deuxième code.",
+    "hapoalimRead": "La connexion à Hapoalim a réussi, mais Penny n’a pas pu lire les données du compte.",
+    "hapoalimNoAccounts": "Hapoalim n’a renvoyé aucun compte à synchroniser.",
+    "hapoalimCoverage": "Penny n’a pas pu vérifier toute la période demandée à Hapoalim. Aucune opération importée lors de cette tentative.",
+    "hapoalimUnknown": "Le connecteur Hapoalim s’est arrêté sans confirmer la connexion.",
+    "hapoalimStopped": "La vérification Hapoalim a été annulée, a expiré ou est indisponible.",
+    "hapoalimSave": "Penny a reçu les données de Hapoalim, mais leur enregistrement ou traitement a échoué. Vérifiez les opérations avant toute nouvelle synchronisation.",
     "unknown": "La connexion à la banque a échoué. Réessayez dans quelques minutes.",
     "botBlocked": "La banque a suspendu la synchronisation pour le moment. La situation se rétablit généralement en quelques heures, souvent le lendemain matin. Réessayez plus tard.",
     "isracardIdMismatch": "Isracard a refusé la combinaison numéro d’identité et carte. Vérifiez que le champ « 6 derniers chiffres de votre carte » contient bien les 6 derniers chiffres de votre numéro de carte, et non de votre numéro d’identité. Vous pouvez le corriger dans les paramètres de la banque.",
@@ -2175,6 +2183,7 @@
     "bankCredentialCount": "{kindLabel} · {count} identifiants",
     "bankCharCount": "{current}/{max}",
     "bankExactLengthError": "Saisissez exactement {count} chiffres.",
+    "hapoalimTestPassed": "Test de connexion réussi. Aucune opération importée. Enregistrez la connexion et lancez une synchronisation manuelle. De nouveaux codes peuvent être demandés.",
     "bankConnectionWorks": "✓ La connexion fonctionne. Cliquez sur Enregistrer pour terminer.",
     "bankSavedFlash": "✓ Enregistré",
     "bankTesting": "Test en cours…",

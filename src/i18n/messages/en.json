@@ -574,6 +574,14 @@
     "showDetails": "Technical details"
   },
   "syncErrors": {
+    "hapoalimLogin": "Hapoalim could not verify the login code.",
+    "hapoalimDevice": "Hapoalim could not confirm device registration with the second code.",
+    "hapoalimRead": "Hapoalim sign-in succeeded, but Penny could not read the account data.",
+    "hapoalimNoAccounts": "Hapoalim returned no accounts to sync.",
+    "hapoalimCoverage": "Penny could not verify the full Hapoalim date range. No transactions were imported from this attempt.",
+    "hapoalimUnknown": "The Hapoalim connector stopped without confirming sign-in.",
+    "hapoalimStopped": "The Hapoalim verification process was cancelled, expired or unavailable.",
+    "hapoalimSave": "Penny received Hapoalim data but could not finish saving or processing it. Check existing transactions before another sync.",
     "unknown": "The bank connection failed. Try again in a few minutes.",
     "botBlocked": "The bank paused syncing for now. This usually clears within a few hours, often by morning. Try again later.",
     "isracardIdMismatch": "Isracard rejected your ID and card combination. Check that the 'Last 6 digits of your card' field holds the last 6 digits of your card number, not your ID. You can fix it in the bank settings.",
@@ -2175,6 +2183,7 @@
     "bankCredentialCount": "{kindLabel} · {count} credentials",
     "bankCharCount": "{current}/{max}",
     "bankExactLengthError": "Enter exactly {count} digits.",
+    "hapoalimTestPassed": "Connection test passed. No transactions were imported. Save the connection and start a manual sync. New codes may be required.",
     "bankConnectionWorks": "✓ Connection works. Click save to finish.",
     "bankSavedFlash": "✓ Saved",
     "bankTesting": "Testing…",

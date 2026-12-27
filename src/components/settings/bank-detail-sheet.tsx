@@ -286,7 +286,14 @@ function CredentialsForm({
       });
       setResult(
         res.success
-          ? { ...res, message: tSetup("bankConnectionWorks") }
+          ? {
+              ...res,
+              message: tSetup(
+                info.id === "hapoalim" && requiresManualTwoFactor
+                  ? "hapoalimTestPassed"
+                  : "bankConnectionWorks",
+              ),
+            }
           : { ...res, message: errorText(res.message).message },
       );
     } catch (err) {

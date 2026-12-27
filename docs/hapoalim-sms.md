@@ -33,3 +33,11 @@ node_modules/.bin/vitest run --project unit --project components tests/hapoalim-
 ```
 
 The unit fixture starts the real worker with a synthetic connector substituted before loading the worker. Component tests use mocked HTTP responses. They cover prompting, isolation, cancellation, stale replies and the existing OTP flow. They do not establish live bank compatibility, registration behavior, transaction parity or a successful production deployment.
+
+## Interpreting the result
+
+The settings connection test requests seven days and reports account discovery. It imports no rows. Saving the connection stores its settings. The manual sync uses the workspace's full configured history (three months by default). A test can therefore succeed even if the full sync cannot confirm complete coverage. Each operation starts a new authentication attempt.
+
+The worker translates only allowlisted outcomes. The authentication callback sets a boolean without reading its payload. A sign-in error, a second verification failure, missing accounts, an incomplete window and a failure after confirmed sign-in are distinct. A generic failure without a confirmation signal cannot prove the bank rejected a code. A failure while saving or processing may occur after a write. Check existing rows before retrying. The application never accepts partial coverage as a workaround.
+
+The synthetic coverage fixture returns a complete short window and an unproven longer window. It demonstrates one possible explanation and does not identify the cause of any live failure.
