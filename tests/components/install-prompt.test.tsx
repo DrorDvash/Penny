@@ -72,7 +72,8 @@ describe("InstallPrompt", () => {
   });
 });
 
-it("keeps repeated Android offers out of the page and lets Settings consume the latest one once", () => {
+it("shows Android once across navigation and retains the latest manual offer", () => {
+  vi.useFakeTimers();
   stubEnvironment("Mozilla/5.0 (Linux; Android 15)");
   const offer = () => {
     const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -82,14 +83,16 @@ it("keeps repeated Android offers out of the page and lets Settings consume the 
       window.dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.queryByText("pwa.title")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     return event;
   };
   const page = render(<InstallPrompt />);
   const first = offer();
+  expect(screen.getByText("pwa.title")).toBeVisible();
   page.unmount();
   render(<InstallPrompt />);
   const latest = offer();
+  expect(screen.queryByText("pwa.title")).toBeNull();
   expect(latest.prompt).not.toHaveBeenCalled();
   render(<InstallAppCard />);
   fireEvent.click(screen.getByRole("button", { name: "settings.general.installAction" }));

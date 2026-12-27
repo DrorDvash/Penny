@@ -5,7 +5,7 @@ import { Download, Share } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
-import { useInstallOffer } from "./native-install";
+import { requestInstall, useInstallOffer } from "./native-install";
 
 const DISMISS_KEY = "penny.pwa.install.dismissed";
 
@@ -52,7 +52,7 @@ function rememberDismissal(): void {
   }
 }
 
-// Native installation is user-initiated in Settings. Only show fallback instructions here.
+// Record the first impression even if the visitor navigates away without dismissing it.
 export function InstallPrompt() {
   const t = useTranslations("pwa");
   const native = useInstallOffer();
@@ -61,34 +61,32 @@ export function InstallPrompt() {
   const insecure = typeof window !== "undefined" && window.isSecureContext === false;
 
   useEffect(() => {
-    if (isStandalone() || isDesktopShell() || wasDismissed()) return;
-    if (!(isIos() && !isIosNonSafari()) && window.isSecureContext !== false) return;
-    const timer = window.setTimeout(() => {
-      if (wasDismissed() || isStandalone()) return;
+    if (native === "installed" || isStandalone()) {
       rememberDismissal();
-      setVisible(true);
-    }, 1200);
-    const installed = () => {
-      window.clearTimeout(timer);
-      rememberDismissal();
-      setVisible(false);
-    };
-    window.addEventListener("appinstalled", installed);
-    return () => {
-      window.removeEventListener("appinstalled", installed);
-      window.clearTimeout(timer);
-    };
-  }, []);
+      return;
+    }
+    if (isDesktopShell() || wasDismissed()) return;
+    if (!native && !(isIos() && !isIosNonSafari()) && !insecure) return;
+    const timer = window.setTimeout(
+      () => {
+        if (wasDismissed() || isStandalone()) return;
+        rememberDismissal();
+        setVisible(true);
+      },
+      native ? 0 : 1200,
+    );
+    return () => window.clearTimeout(timer);
+  }, [native, insecure]);
 
-  if (native || !visible) return null;
+  if (native === "installed" || !visible) return null;
 
   const dismiss = () => {
     rememberDismissal();
     setVisible(false);
   };
 
-  const title = insecure ? t("httpsTitle") : t("iosTitle");
-  const body = insecure ? t("httpsBody") : t("iosBody");
+  const title = insecure ? t("httpsTitle") : native ? t("title") : t("iosTitle");
+  const body = insecure ? t("httpsBody") : native ? t("body") : t("iosBody");
 
   return (
     <aside
@@ -108,9 +106,26 @@ export function InstallPrompt() {
           <h2 className="text-sm font-semibold">{title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" onClick={dismiss}>
-              {t("gotIt")}
-            </Button>
+            {native && !insecure ? (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    dismiss();
+                    void requestInstall().catch(() => undefined);
+                  }}
+                >
+                  {t("action")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={dismiss}>
+                  {t("notNow")}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={dismiss}>
+                {t("gotIt")}
+              </Button>
+            )}
           </div>
         </div>
       </div>
