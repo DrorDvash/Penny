@@ -206,7 +206,7 @@ export function mapTransactionRow(row: unknown): TransactionWithCategory {
     kind: r.kind as "expense" | "income" | "transfer",
     businessSharePct: r.business_share_pct ?? 0,
     needsReview: r.needs_review === 1,
-    isExcluded: r.is_excluded === 1,
+    isExcluded: !!r.is_excluded,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     allocations: JSON.parse(String(r.allocations_json ?? "[]")),

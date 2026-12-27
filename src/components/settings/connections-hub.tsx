@@ -1,4 +1,5 @@
 "use client";
+import { ConnectionCards } from "./connection-cards";
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
@@ -225,6 +226,7 @@ export function ConnectionsHub({ initialTab = "connected" }: { initialTab?: Tab 
                     })}
                 </ul>
               </SettingCard>
+              {!demoActive && <ConnectionCards connections={integrations} />}
               <InvestmentHouses mode="connected" />
             </>
           )}

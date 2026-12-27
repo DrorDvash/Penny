@@ -131,7 +131,7 @@ function profileDisplayName(workspaceId: number): string {
   return ws.name === "Default" ? "" : ws.name;
 }
 
-function readHousehold(workspaceId: number): Household {
+export function readHousehold(workspaceId: number): Household {
   const raw = getWorkspaceSetting(workspaceId, "household");
   if (!raw) return EMPTY_HOUSEHOLD;
   try {
