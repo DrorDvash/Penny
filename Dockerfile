@@ -32,6 +32,7 @@ ARG PENNY_V3=0
 ENV PENNY_V3=${PENNY_V3}
 RUN if [ "$PENNY_RUN_TESTS" = "1" ]; then npm test; fi
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+RUN node scripts/scrapers/hapoalim-window.mjs
 
 FROM base AS runtime
 ARG PENNY_V3=0

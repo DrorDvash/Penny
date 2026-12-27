@@ -99,7 +99,28 @@ export async function scrapeHapoalimSms(
     if (!result.accounts?.length) return fail("hapoalimNoAccounts");
     authenticated = true;
     const mapped = toScrapeResult(result);
-    return mapped.success ? mapped : fail("hapoalimCoverage");
+    if (mapped.success) return mapped;
+    // Use only allowlisted verdicts. Never expose the mapper error, which includes an account ID.
+    for (const { windowCoverage: coverage, txns } of result.accounts) {
+      if (coverage?.status === "lowerBoundReached") {
+        if (
+          coverage.caveats.some((c) => c === "paginationStoppedEarly" || c === "walkOrderViolated")
+        )
+          return fail("hapoalimPages");
+        if (
+          coverage.caveats.some(
+            (c) =>
+              c === "extractionShortfall" ||
+              c === "declaredRowShortfall" ||
+              c === "mappingRejectedRows",
+          )
+        )
+          return fail("hapoalimRows");
+      }
+      if (txns.length && coverage?.status === "unproven" && coverage.reason === "boundDidNotMove")
+        return fail("hapoalimBoundary");
+    }
+    return fail("hapoalimCoverage");
   } catch {
     return fail(authenticated ? "hapoalimRead" : "hapoalimException");
   }

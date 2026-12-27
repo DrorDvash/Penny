@@ -22,6 +22,11 @@ export const SYNC_ERRORS = {
   hapoalimDevice: "Hapoalim could not confirm device registration with the second code.",
   hapoalimRead: "Hapoalim sign-in succeeded, but Penny could not read the account data.",
   hapoalimNoAccounts: "Hapoalim returned no accounts to sync.",
+  hapoalimBoundary:
+    "Hapoalim history did not reach the start of the period. No transactions were imported.",
+  hapoalimPages:
+    "Hapoalim pages stopped early or their dates did not match. No transactions were imported.",
+  hapoalimRows: "Some Hapoalim rows were missing or unreadable. No transactions were imported.",
   hapoalimCoverage:
     "Penny could not verify the full Hapoalim date range. No transactions were imported from this attempt.",
   hapoalimUnknown: "The Hapoalim connector stopped without confirming sign-in.",

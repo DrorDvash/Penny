@@ -117,6 +117,9 @@ describe("Hapoalim SMS", () => {
     ["read-error", "009876", "hapoalimRead"],
     ["no-accounts", "009876", "hapoalimNoAccounts"],
     ["short-coverage", "009876", "hapoalimCoverage"],
+    ["quiet", "009876", "hapoalimBoundary"],
+    ["pages", "009876", "hapoalimPages"],
+    ["rows", "009876", "hapoalimRows"],
   ] as const)(
     "reports a safe sync failure for %s",
     async (userCode, second, key) => {

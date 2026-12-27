@@ -47,6 +47,28 @@ export function createScraper(options) {
       if (credentials.userCode === "unknown-second")
         return { success: false, errorType: "GENERIC", errorMessage: "private-fixture" };
       options.onAuthFlowComplete({ longTermToken: "private-fixture", bearer: "private-fixture" });
+      if (credentials.userCode === "short-coverage") {
+        const history = Date.now() - options.startDate.getTime() > 10 * 86400000;
+        if (process.env.PENNY_HAPOALIM_BOUNDARY !== (history ? "1" : "0"))
+          throw Error("Wrong scope");
+      }
+      const coverage = new Map([
+        ["quiet", { status: "unproven", reason: "boundDidNotMove" }],
+        ["pages", { status: "lowerBoundReached", caveats: ["paginationStoppedEarly"] }],
+        ["rows", { status: "lowerBoundReached", caveats: ["mappingRejectedRows"] }],
+      ]).get(credentials.userCode);
+      if (coverage)
+        return {
+          ...ok,
+          accounts: [
+            ...ok.accounts,
+            {
+              accountNumber: "private-fixture",
+              windowCoverage: coverage,
+              txns: [{ description: "private-fixture" }],
+            },
+          ],
+        };
       if (credentials.userCode === "no-accounts") return { ...ok, accounts: [] };
       if (credentials.userCode === "read-error")
         return { success: false, errorType: "GENERIC", errorMessage: "private-fixture" };

@@ -39,6 +39,9 @@ async function main() {
       reply({ ok: false, retryable: false });
       return;
     }
+    // Only this one-shot interactive sync worker may probe the lower boundary.
+    // The setup connection test always keeps its original seven-day range.
+    process.env.PENNY_HAPOALIM_BOUNDARY = job.hapoalimHistory === true ? "1" : "0";
     const { scrapeHapoalimSms } = await import("@/server/scrapers/hapoalim-sms");
     const ask = () =>
       new Promise((resolve, reject) => {

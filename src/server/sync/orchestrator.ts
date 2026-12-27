@@ -243,6 +243,7 @@ export async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeR
       startDate,
       manualTwoFactor,
       hapoalimSms: channel,
+      hapoalimHistory: true,
     });
   }
 

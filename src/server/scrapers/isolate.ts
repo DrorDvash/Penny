@@ -26,6 +26,7 @@ interface SmsChannel {
 
 export interface ScrapeJob {
   hapoalimSms?: SmsChannel;
+  hapoalimHistory?: boolean;
   workspaceId: number;
   provider: BankProvider;
   credentials: Record<string, string>;
@@ -296,7 +297,9 @@ function jobJson(job: ScrapeJob): string {
     provider: job.provider,
     credentials: job.credentials,
     startDate: job.startDate.toISOString(),
-    ...(job.hapoalimSms ? { hapoalimSms: true } : {}),
+    ...(job.hapoalimSms
+      ? { hapoalimSms: true, hapoalimHistory: job.hapoalimHistory === true }
+      : {}),
     manualTwoFactor: job.manualTwoFactor === true,
     workspaceShowBrowser: job.workspaceShowBrowser === true,
   });
