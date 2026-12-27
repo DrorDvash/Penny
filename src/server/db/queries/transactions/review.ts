@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
 
 import { isGeneric as builtInGeneric } from "@/lib/import/generic";
 import { isGeneric, listGenericPatterns } from "../../../lib/generic-descriptions";
@@ -190,7 +191,7 @@ export function getNeedsReviewCountByCategory(
          AND c.needs_review = 1
          AND c.category_id IS NOT NULL
          AND t.deleted_at IS NULL
-         AND UPPER(COALESCE(c.charged_currency, c.original_currency, 'ILS')) = 'ILS'
+         AND ${billedUnit("c.")} = 'ILS'
        GROUP BY c.category_id`,
     )
     .all(workspaceId, from, to) as NeedsReviewCount[];

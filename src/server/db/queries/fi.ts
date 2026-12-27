@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
 
 import { roundSums } from "@/lib/money";
 import { getDb } from "../index";
@@ -7,7 +8,7 @@ import type { FiPayload } from "@/lib/types";
 
 const BASE = `t.workspace_id = ? AND t.date >= ? AND t.date <= ?
   AND t.status = 'completed' AND t.is_excluded = 0 AND t.deleted_at IS NULL
-  AND UPPER(COALESCE(t.charged_currency, t.original_currency, 'ILS')) = 'ILS'`;
+  AND ${billedUnit("t.")} = 'ILS'`;
 
 /** First and last day of the `count` complete months ending `endBack` months before this one. */
 function window(today: Date, endBack: number, count: number) {

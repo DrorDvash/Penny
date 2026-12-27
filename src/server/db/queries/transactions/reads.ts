@@ -1,4 +1,6 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
+
 import { PURCHASE_CURRENCY } from "./metadata";
 import { visibleCardRows } from "../card-exclusion";
 
@@ -181,7 +183,7 @@ function uncategorizedIds(
          AND kind IN ('expense', 'income') AND is_excluded = 0 AND deleted_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)
          AND (? IS NULL OR kind = ?)
-         ${scope === "ils" ? "AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'" : ""}
+         ${scope === "ils" ? `AND ${billedUnit()} = 'ILS'` : ""}
        ORDER BY date DESC`,
     )
     .all(workspaceId, kind, kind) as { id: number }[];
@@ -336,7 +338,7 @@ export function getTransactionsSummary(
       `SELECT COUNT(*) as count
        FROM transactions
        WHERE ${baseWhere} AND needs_review = 1
-         AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'`,
+         AND ${billedUnit()} = 'ILS'`,
     )
     .get(...baseValues) as { count: number };
 

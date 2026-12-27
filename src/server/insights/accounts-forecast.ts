@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
 
 import {
   EXTERNAL_BANK,
@@ -332,7 +333,7 @@ export function buildAccountsForecast(
         `SELECT ABS(charged_amount) as amount FROM transactions
          WHERE workspace_id = ? AND date = ? AND kind = 'transfer' AND charged_amount < 0
            AND deleted_at IS NULL
-           AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'
+           AND ${billedUnit()} = 'ILS'
            AND provider IN (${BANKS.map(() => "?").join(",")})`,
       )
       .all(workspaceId, today, ...BANKS) as { amount: number }[]

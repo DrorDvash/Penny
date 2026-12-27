@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
 
 import { roundSums } from "@/lib/money";
 import { getDb } from "../index";
@@ -37,7 +38,7 @@ export function addShare(
       `SELECT personal_amount as amount, description, date FROM transactions
        WHERE workspace_id = ? AND id = ? AND charged_amount < 0
          AND deleted_at IS NULL
-         AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'`,
+         AND ${billedUnit()} = 'ILS'`,
     )
     .get(workspaceId, transactionId) as
     { amount: number; description: string; date: string } | undefined;

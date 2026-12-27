@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit } from "@/server/db/currency-sql";
 
 import { getDb } from "../index";
 import { roundCents, roundSums } from "@/lib/money";
@@ -55,7 +56,7 @@ LEFT JOIN transactions tx ON tx.id = t.id
 LEFT JOIN categories c ON c.id = t.category_id
 WHERE t.workspace_id = ? AND t.date >= ? AND t.date <= ? AND t.status = 'completed' AND t.is_excluded = 0
 AND tx.deleted_at IS NULL
-AND UPPER(COALESCE(t.charged_currency, t.original_currency, 'ILS')) = 'ILS'
+AND ${billedUnit("t.")} = 'ILS'
 AND t.charged_amount != t.personal_amount`;
 
 const EXPENSE_SHARE =

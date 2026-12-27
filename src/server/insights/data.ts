@@ -1,4 +1,5 @@
 import "server-only";
+import { billedUnit, originalUnit } from "@/server/db/currency-sql";
 
 import { getDb } from "../db/index";
 import { normalizeMerchant } from "../rules/normalize";
@@ -40,14 +41,14 @@ function loadRows(workspaceId: number, excludeAccounts: string[] = []): Row[] {
     getDb()
       .prepare(
         `SELECT t.id, t.description, t.charged_amount as amount, t.personal_amount as personal,
-              COALESCE(t.charged_currency, t.original_currency) as currency,
+              'ILS' as currency,
               t.date as date, t.processed_date as billingDate,
               t.account_number as account, t.installment_number as num, t.installment_total as total,
               c.name as category, t.provider as provider
        FROM transactions t LEFT JOIN categories c ON t.category_id = c.id
        WHERE t.workspace_id = ? AND t.status = 'completed' AND t.kind = 'expense' AND t.is_excluded = 0
          AND t.deleted_at IS NULL
-         AND UPPER(COALESCE(t.charged_currency, t.original_currency, 'ILS')) = 'ILS'${excluded.sql}`,
+         AND ${billedUnit("t.")} = 'ILS'${excluded.sql}`,
       )
       .all(workspaceId, ...excluded.params)
       // Synced dates are stored as Israeli days (migration 073); israelDay is a no-op on those and still converts any
@@ -69,7 +70,7 @@ function loadPendingByAccount(
   const rows = db
     .prepare(
       `SELECT account_number as account, charged_amount as amount, provider,
-              UPPER(COALESCE(charged_currency, original_currency, 'ILS')) as currency
+              ${billedUnit()} as currency
        FROM transactions
        WHERE workspace_id = ? AND status = 'pending' AND kind = 'expense' AND is_excluded = 0
          AND deleted_at IS NULL${excluded.sql}`,
@@ -78,21 +79,21 @@ function loadPendingByAccount(
     account: string;
     amount: number;
     provider: string;
-    currency: string;
+    currency: string | null;
   }[];
   // Cal reports a pending foreign charge in its own currency with no charged currency. Convert it at
   // the rate the workspace's latest billed charge in that currency was settled at.
   const latestRate = db.prepare(
     `SELECT ABS(charged_amount * 1.0 / original_amount) as rate FROM transactions
      WHERE workspace_id = ? AND status = 'completed' AND deleted_at IS NULL
-       AND UPPER(original_currency) = ? AND UPPER(charged_currency) = 'ILS'
+       AND ${originalUnit()} = ? AND ${billedUnit()} = 'ILS'
        AND original_amount <> 0 AND charged_amount <> 0
      ORDER BY date DESC, id DESC LIMIT 1`,
   );
   const rates = new Map<string, number | undefined>([["ILS", 1]]);
   const byAccount = new Map<string, number>();
   for (const r of rows) {
-    if (!isCardProvider(r.provider)) continue;
+    if (!r.currency || !isCardProvider(r.provider)) continue;
     if (!rates.has(r.currency))
       rates.set(
         r.currency,

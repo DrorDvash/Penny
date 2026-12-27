@@ -1,3 +1,4 @@
+import { billedUnit, originalUnit } from "@/server/db/currency-sql";
 import { getDb } from "@/server/db";
 import {
   buildSuggestions,
@@ -122,10 +123,10 @@ export async function buildSuggestionFeed(
   const fxExcluded = excludeClause("account_number", options.excludeAccounts ?? []);
   const fxCharges = db
     .prepare(
-      `SELECT date, original_currency as currency, original_amount as original, charged_amount as charged
+      `SELECT date, ${originalUnit()} as currency, original_amount as original, charged_amount as charged
        FROM transactions
        WHERE workspace_id = ? AND date >= ? AND status = 'completed' AND is_excluded = 0 AND kind = 'expense'
-         AND original_currency IS NOT NULL AND original_currency != 'ILS' AND COALESCE(charged_currency, 'ILS') = 'ILS'
+         AND ${originalUnit()} != 'ILS' AND ${billedUnit()} = 'ILS'
          AND COALESCE(installment_total, 1) <= 1${fxExcluded.sql}`,
     )
     .all(ws, since, ...fxExcluded.params)

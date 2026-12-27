@@ -79,6 +79,32 @@ function insert(
 }
 
 describe("currency-guarded spending views", () => {
+  it("recognizes shekel symbols in booked currency and keeps foreign units separate", () => {
+    const { db, dir } = migratedDb();
+    try {
+      insert(db, "code", "ILS", "ILS", -10);
+      insert(db, "cal", "₪", "₪", -20);
+      insert(db, "settled", " ₪ ", "USD", -30);
+      insert(db, "fallback", null, 'ש"ח', -40);
+      insert(db, "blank", " ", " nis ", -50);
+      insert(db, "foreign", "USD", "₪", -60);
+      insert(db, "unknown", "?", "ILS", -70);
+      insert(db, "empty", null, "", -80);
+      insert(db, "salary", "ש״ח", "ILS", 90);
+      db.prepare(
+        "UPDATE transactions SET kind='income',flow_type='income' WHERE dedup_hash='salary'",
+      ).run();
+      const sum = (sql: string) => db.prepare(sql).pluck().get();
+      expect(sum("SELECT SUM(spend) FROM v_spend_rows")).toBe(150);
+      expect(sum("SELECT SUM(personal_amount) FROM v_income_rows")).toBe(90);
+      expect(sum("SELECT SUM(cash_amount) FROM v_cash_rows")).toBe(-60);
+      expect(sum("SELECT charged_currency FROM transactions WHERE dedup_hash='cal'")).toBe("₪");
+    } finally {
+      db.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("leaves legacy non-ILS charged amounts out of spend and cash totals", () => {
     const { db, dir } = migratedDb();
     try {
@@ -106,6 +132,18 @@ describe("currency-guarded spending views", () => {
       db.exec(fs.readFileSync(path.join(MIGRATIONS, "108_currency_views.sql"), "utf8"));
       db.exec(fs.readFileSync(path.join(MIGRATIONS, "113_report_view.sql"), "utf8"));
       db.exec(fs.readFileSync(path.join(MIGRATIONS, "114_flow_trigger_fix.sql"), "utf8"));
+      db.prepare(
+        "INSERT INTO sync_runs (workspace_id, provider, started_at, status, scrape_from_date) VALUES (1, 'file', '2026-11-01', 'completed', '2026-11-01')",
+      ).run();
+      insert(db, "before-upgrade", "₪", "₪", -25);
+      const snapshot = () => db.prepare("SELECT * FROM transactions").all();
+      const prior = snapshot();
+      const total = () => db.prepare("SELECT SUM(spend) FROM v_spend_rows").pluck().get();
+      expect(total()).toBeNull();
+      db.exec(fs.readFileSync(path.join(MIGRATIONS, "134_shekel_reporting.sql"), "utf8"));
+      expect(total()).toBe(25);
+      expect(snapshot()).toEqual(prior);
+      expect(db.pragma("quick_check", { simple: true })).toBe("ok");
 
       const orderedViews = db
         .prepare(

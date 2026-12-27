@@ -1,4 +1,6 @@
 import "server-only";
+import { billedUnit, originalUnit } from "@/server/db/currency-sql";
+
 import { visibleCardRows } from "../card-exclusion";
 
 import { getDb } from "../../index";
@@ -16,7 +18,7 @@ export function getTagRows(workspaceId: number): import("@/lib/tags").TagRow[] {
     .all(workspaceId) as import("@/lib/tags").TagRow[];
 }
 
-export const PURCHASE_CURRENCY = `CASE WHEN UPPER(TRIM(t.original_currency)) IN ('NIS','₪','ש"ח','ש״ח','שח','שקל','שקלים') THEN 'ILS' ELSE NULLIF(UPPER(TRIM(t.original_currency)),'') END`;
+export const PURCHASE_CURRENCY = originalUnit("t.");
 /** Currencies in use: transactions by original currency plus assets, with how many of each. */
 export function getCurrencyUsage(
   workspaceId: number,
@@ -95,7 +97,7 @@ export function getWalletRows(workspaceId: number, from: string): import("@/lib/
        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.workspace_id = ? AND t.date >= ? AND t.personal_amount < 0 AND t.is_excluded = 0
          AND t.deleted_at IS NULL
-         AND UPPER(COALESCE(t.charged_currency, t.original_currency, 'ILS')) = 'ILS'
+         AND ${billedUnit("t.")} = 'ILS'
          AND (t.provider = 'cash' OR c.name = 'Cash & ATM' OR t.description LIKE '%כספומט%'
               OR t.description LIKE '%משיכת מזומן%' OR t.description LIKE '%ATM%')`,
     )
