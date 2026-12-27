@@ -15,19 +15,25 @@ export function getTagRows(workspaceId: number): import("@/lib/tags").TagRow[] {
     .all(workspaceId) as import("@/lib/tags").TagRow[];
 }
 
+export const PURCHASE_CURRENCY = `CASE WHEN UPPER(TRIM(t.original_currency)) IN ('NIS','₪','ש"ח','ש״ח','שח','שקל','שקלים') THEN 'ILS' ELSE NULLIF(UPPER(TRIM(t.original_currency)),'') END`;
 /** Currencies in use: transactions by original currency plus assets, with how many of each. */
 export function getCurrencyUsage(
   workspaceId: number,
+  hidden: string[] = [],
 ): { currency: string; transactions: number; assets: number }[] {
   return getDb()
     .prepare(
       `SELECT currency, SUM(tx) AS transactions, SUM(asset) AS assets FROM (
-         SELECT UPPER(original_currency) AS currency, 1 AS tx, 0 AS asset FROM transactions WHERE workspace_id = ? AND original_currency IS NOT NULL AND original_currency != ''
+         SELECT ${PURCHASE_CURRENCY} AS currency, 1 AS tx, 0 AS asset FROM transactions t WHERE workspace_id = ? AND deleted_at IS NULL AND ${PURCHASE_CURRENCY} IS NOT NULL AND account_number NOT IN (SELECT value FROM json_each(?))
          UNION ALL
          SELECT UPPER(currency), 0, 1 FROM assets WHERE workspace_id = ? AND currency IS NOT NULL AND currency != ''
        ) GROUP BY currency ORDER BY transactions + assets DESC`,
     )
-    .all(workspaceId, workspaceId) as { currency: string; transactions: number; assets: number }[];
+    .all(workspaceId, JSON.stringify(hidden), workspaceId) as {
+    currency: string;
+    transactions: number;
+    assets: number;
+  }[];
 }
 
 /** Every merchant (transaction description) with its count, spend and last date, most used first. */

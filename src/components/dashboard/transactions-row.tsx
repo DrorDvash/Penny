@@ -17,7 +17,8 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { TagChips } from "@/components/transactions/tag-chips";
 import { OwnerPicker } from "@/components/transactions/owner-picker";
 import { deleteWithUndo, isManualTxn } from "@/components/transactions/transaction-sheet";
-import { foreignAmount, signedShekels } from "@/lib/money";
+import { rowCurrency } from "@/lib/transaction-period";
+import { foreignAmount, formatMoney } from "@/lib/money";
 import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
 import { cn } from "@/lib/utils";
 import { Check, Eye, EyeOff, HelpCircle, MoreHorizontal, Trash2 } from "lucide-react";
@@ -72,9 +73,18 @@ export function TransactionsRow({
       : txn.kind === "transfer"
         ? "text-muted-foreground"
         : "text-foreground";
-  const amount = signedShekels(txn.chargedAmount, locale, 2);
+  const currency = rowCurrency(txn);
+  const amount = formatMoney(txn.chargedAmount, {
+    locale,
+    currency,
+    sign: "always",
+    digits: currency === "ILS" ? 2 : undefined,
+  });
   // A foreign charge also shows what it was in its own currency.
-  const foreign = foreignAmount(txn.originalAmount, txn.originalCurrency, locale);
+  const foreign =
+    currency === txn.originalCurrency
+      ? null
+      : foreignAmount(txn.originalAmount, txn.originalCurrency, locale);
   const categoryKind: Kind = isIncome ? "income" : "expense";
   const categoryName = txn.categoryName
     ? translateCategoryName(txn.categoryName, tCat)

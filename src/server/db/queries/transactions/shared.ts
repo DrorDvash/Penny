@@ -73,6 +73,7 @@ export function hasCardCredential(workspaceId: number): boolean {
 export interface QueryParams {
   from?: string;
   to?: string;
+  currency?: string;
   search?: string;
   category?: number;
   /**

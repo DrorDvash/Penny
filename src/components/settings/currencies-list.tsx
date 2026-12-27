@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { LoadingRows } from "@/components/ui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
@@ -84,13 +85,26 @@ export function CurrenciesList() {
               const up = (c.change30d ?? 0) >= 0;
               const Icon = up ? ArrowUp : ArrowDown;
               return (
-                <li key={c.currency} className="flex min-h-16 items-center gap-4 py-3">
+                <li key={c.currency} className="relative flex min-h-16 items-center gap-4 py-3">
+                  {c.transactions > 0 && /^[A-Z]{3,5}$/.test(c.currency) && (
+                    <Link
+                      href={`/transactions?currency=${c.currency}&period=all`}
+                      className="absolute inset-0 rounded-xl hover:bg-hover/40 focus-visible:ring-2"
+                      aria-label={c.currency + " · " + t("transactions", { n: c.transactions })}
+                    />
+                  )}
                   <span className="grid size-11 shrink-0 place-items-center rounded-full bg-selection text-caption font-semibold text-accent-c">
                     {c.currency}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{name(c.currency)}</span>
-                    <span className="block text-footnote text-muted-foreground">
+                    <span
+                      className={
+                        c.transactions
+                          ? "block text-footnote text-accent-c underline"
+                          : "block text-footnote text-muted-foreground"
+                      }
+                    >
                       {[
                         c.transactions ? t("transactions", { n: c.transactions }) : null,
                         c.assets ? t("assets", { n: c.assets }) : null,

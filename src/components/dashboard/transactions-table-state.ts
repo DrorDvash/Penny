@@ -340,14 +340,17 @@ export function useTransactionsTable({
 
   const bcp = intlLocale(locale);
   const utc = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  const showYear = transactions.some((r) => r.date.slice(0, 4) !== localToday().slice(0, 4));
   const shortDay = new Intl.DateTimeFormat(bcp, {
     day: "numeric",
+    year: showYear ? "numeric" : undefined,
     month: "short",
     timeZone: "UTC",
   });
   const longDay = new Intl.DateTimeFormat(bcp, {
     weekday: "long",
     day: "numeric",
+    year: showYear ? "numeric" : undefined,
     month: "long",
     timeZone: "UTC",
   });

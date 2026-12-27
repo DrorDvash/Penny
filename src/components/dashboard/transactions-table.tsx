@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Back, Forward } from "@/components/ui/dir-chevron";
 import { ArrowDown, ArrowUp, Plus, ReceiptText, SlidersHorizontal, X } from "lucide-react";
+import { shekelDayNet } from "@/lib/transaction-period";
 import { formatNumber, signedShekels } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
@@ -216,9 +217,8 @@ export function TransactionsTable(props: TransactionsTableProps) {
             <div className="[&>[data-slot=table-container]]:overflow-x-clip">
               <Table>
                 {days.map((day) => {
-                  const net = day.items
-                    .filter((x) => !x.isExcluded && x.kind !== "transfer")
-                    .reduce((s, x) => s + x.chargedAmount, 0);
+                  const counted = day.items.filter((x) => !x.isExcluded && x.kind !== "transfer");
+                  const net = shekelDayNet(counted);
                   return (
                     <TableBody key={day.date || "all"} className="[&_tr]:border-0">
                       {day.date && (
@@ -234,7 +234,7 @@ export function TransactionsTable(props: TransactionsTableProps) {
                                 data-money
                                 className="text-footnote font-medium text-muted-foreground tabular-nums"
                               >
-                                {signedShekels(net, locale)}
+                                {net !== null && signedShekels(net, locale)}
                               </bdi>
                             </span>
                           </th>

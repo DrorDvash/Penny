@@ -1,4 +1,7 @@
 "use client";
+import { PeriodPicker } from "./period-picker";
+import { transactionPeriod, validSpan, type Period } from "@/lib/transaction-period";
+import { allCurrencies } from "@/lib/currencies";
 import { CardFilter } from "./card-filter";
 import { TransactionViews } from "./transaction-views";
 import { UpcomingCharges } from "./upcoming-charges";
@@ -107,10 +110,36 @@ export function TransactionsPage() {
     { value: "expense", label: t("filterExpenses") },
   ];
 
-  const { from, to } = getMonthRange(selectedDate);
+  const [custom, setCustom] = useState(() => ({
+    from: params.get("from") ?? "",
+    to: params.get("to") ?? "",
+  }));
+  const [period, setPeriod] = useState<Period>(() =>
+    validSpan(custom)
+      ? "custom"
+      : ["3", "6", "12", "all"].includes(params.get("period") ?? "")
+        ? (params.get("period") as Period)
+        : "1",
+  );
+  const [currency, setCurrency] = useState(() => {
+    const c = params.get("currency")?.toUpperCase() ?? "";
+    return /^[A-Z]{3,5}$/.test(c) ? c : "";
+  });
+  const { from, to } = transactionPeriod(selectedDate, period, custom);
+  const showSummary = !!from && !currency;
+  const endMonth = monthKey(selectedDate);
   useEffect(() => {
     const url = new URL(window.location.href);
-    url.searchParams.set("month", from.slice(0, 7));
+    url.searchParams.set("month", endMonth);
+    for (const [key, value] of Object.entries({
+      currency,
+      period: period === "1" ? "" : period,
+      from: period === "custom" ? from : "",
+      to: period === "custom" ? to : "",
+    })) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
     if (search) url.searchParams.set("search", search);
     else url.searchParams.delete("search");
     if (categoryFilter.length === 1) url.searchParams.set("category", String(categoryFilter[0]));
@@ -124,7 +153,19 @@ export function TransactionsPage() {
     if (hiddenOnly) url.searchParams.set("hidden", "1");
     else url.searchParams.delete("hidden");
     window.history.replaceState(null, "", url);
-  }, [from, search, categoryFilter, view, tagFilter, ownerFilter, hiddenOnly]);
+  }, [
+    endMonth,
+    period,
+    currency,
+    to,
+    from,
+    search,
+    categoryFilter,
+    view,
+    tagFilter,
+    ownerFilter,
+    hiddenOnly,
+  ]);
 
   const allCategoriesQuery = useQuery({
     queryKey: ["categories"],
@@ -143,6 +184,7 @@ export function TransactionsPage() {
   const transactionsQuery = useQuery({
     queryKey: [
       "transactions",
+      currency,
       from,
       to,
       search,
@@ -161,8 +203,9 @@ export function TransactionsPage() {
       getTransactions({
         // `tag` is passed through as a query param by getTransactions.
         ...({ tag: tagFilter ?? undefined } as object),
-        from,
-        to,
+        from: from || undefined,
+        to: to || undefined,
+        currency: currency || undefined,
         search: search || undefined,
         categoryIds: expandedCategoryIds,
         includeCards: "1",
@@ -181,6 +224,7 @@ export function TransactionsPage() {
 
   const summaryQuery = useQuery({
     queryKey: ["transactions-summary", from, to],
+    enabled: showSummary,
     queryFn: () => getTransactionsSummary({ from, to }),
   });
 
@@ -193,7 +237,7 @@ export function TransactionsPage() {
   const ownersQuery = useQuery({
     queryKey: ["owners", from, to],
     queryFn: () => getOwners(from, to),
-    enabled: members.length >= 2,
+    enabled: members.length >= 2 && !!from,
   });
 
   const kidSelect = (
@@ -217,6 +261,8 @@ export function TransactionsPage() {
   );
   const noData =
     transactionsQuery.data?.total === 0 &&
+    !currency &&
+    period === "1" &&
     !search &&
     !categoryFilter.length &&
     !accountFilter.length &&
@@ -226,7 +272,8 @@ export function TransactionsPage() {
   // The table carries the desktop "+" button; keep one in the header when it is not shown.
   const headerAdd = view !== "all" || !!kidFilter || noData;
 
-  const summaryInitialLoading = summaryQuery.isPending && summaryQuery.data === undefined;
+  const summaryInitialLoading =
+    showSummary && summaryQuery.isPending && summaryQuery.data === undefined;
   const tableInitialLoading = transactionsQuery.isPending && transactionsQuery.data === undefined;
 
   return (
@@ -274,14 +321,56 @@ export function TransactionsPage() {
       <div className="mx-auto max-w-5xl space-y-4 px-4 pb-24 pt-3 max-sm:space-y-2 max-sm:pt-1 md:px-6 md:pb-8 lg:px-8">
         {/* One slim line opens the page: the month, the view, and the month's money in three numbers. The table follows at once. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <MonthNav
-            value={monthKey(selectedDate)}
-            onChange={(m) => {
-              setSelectedDate(new Date(`${m}-01T12:00:00`));
-              setPage(0);
-            }}
-          />
-          {summaryQuery.data && (
+          {view === "all" && !kidFilter && (
+            <>
+              <PeriodPicker
+                period={period}
+                dates={from ? { from, to } : getMonthRange(selectedDate)}
+                change={(p, d) => {
+                  if (d) setCustom(d);
+                  setPeriod(p);
+                  setPage(0);
+                }}
+              />
+              {period !== "custom" && period !== "all" && (
+                <MonthNav
+                  value={monthKey(selectedDate)}
+                  onChange={(m) => {
+                    setSelectedDate(new Date(`${m}-01T12:00:00`));
+                    setPage(0);
+                  }}
+                />
+              )}
+              {period !== "custom" && period !== "1" && from && (
+                <bdi className="text-xs tabular-nums" dir="ltr">
+                  {from} – {to}
+                </bdi>
+              )}
+              <select
+                value={currency}
+                aria-label={t("purchaseCurrency")}
+                className="h-11 rounded-full border border-interactive bg-background px-3 text-sm"
+                onChange={(e) => {
+                  setCurrency(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">{t("anyCurrency")}</option>
+                {[
+                  ...new Set(
+                    ["ILS", "USD", "EUR", ...allCurrencies().map((c) => c.code), currency].filter(
+                      Boolean,
+                    ),
+                  ),
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {showSummary && summaryQuery.data && (
             <span className="flex items-baseline gap-1.5 text-footnote sm:hidden">
               <span className="text-muted-foreground">{t("sumNet")}</span>
               <bdi data-money className="font-semibold tabular-nums">
@@ -305,7 +394,7 @@ export function TransactionsPage() {
             onChange={setView}
           />
           {/* The month in three figures, each under its own label: what came in, what went out, what is left. */}
-          {summaryQuery.data && (
+          {showSummary && summaryQuery.data && (
             <dl className="ms-auto flex flex-wrap items-end gap-x-7 gap-y-2 max-sm:hidden">
               {(
                 [
@@ -345,7 +434,9 @@ export function TransactionsPage() {
           <ReviewInbox />
         ) : view === "settle" ? (
           <SettleLedger />
-        ) : summaryQuery.isError || transactionsQuery.isError || integrationsQuery.isError ? (
+        ) : (showSummary && summaryQuery.isError) ||
+          transactionsQuery.isError ||
+          integrationsQuery.isError ? (
           <QueryState
             page
             error
@@ -426,7 +517,10 @@ export function TransactionsPage() {
                       </select>
                     </label>
                   )}
-                  {members.some((m) => m.role === "child") && kidSelect}
+                  {period === "1" &&
+                    !currency &&
+                    members.some((m) => m.role === "child") &&
+                    kidSelect}
                   <button
                     type="button"
                     aria-pressed={hiddenOnly}
@@ -504,13 +598,17 @@ export function TransactionsPage() {
                 setPage(0);
               }}
             />
-            {/* The month's extras come after the list, not before it. */}
-            <div className="grid gap-4 lg:grid-cols-2">
-              {from === getMonthRange(new Date()).from && <UpcomingCharges />}
-              <CashWalletCard />
-            </div>
-            {members.length >= 2 && <OwnerSummary members={members} from={from} to={to} />}
-            <WidgetsRow summary={summaryQuery.data} loading={summaryInitialLoading} />
+            {showSummary && (
+              <>
+                {/* The month's extras come after the list, not before it. */}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {period === "1" && from === getMonthRange(new Date()).from && <UpcomingCharges />}
+                  <CashWalletCard />
+                </div>
+                {members.length >= 2 && <OwnerSummary members={members} from={from} to={to} />}
+                <WidgetsRow summary={summaryQuery.data} loading={summaryInitialLoading} />
+              </>
+            )}
           </>
         )}
         <AINotConnectedBanner />
