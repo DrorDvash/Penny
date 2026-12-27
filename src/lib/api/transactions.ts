@@ -38,6 +38,8 @@ export function getTransactions(params: {
   from?: string;
   to?: string;
   currency?: string;
+  tag?: string;
+  needsReview?: "1";
   search?: string;
   category?: number;
   categoryIds?: number[];
@@ -196,10 +198,28 @@ export async function fetchReceipt(id: number) {
   return res.blob();
 }
 
-export function getReviewInbox() {
-  return fetchJSON<{ transactions: TransactionWithCategory[]; total: number }>(
-    "/api/transactions?needsReview=1&limit=200&sort=date&order=desc",
-  );
+export type ReviewScope = Pick<
+  Parameters<typeof getTransactions>[0],
+  | "from"
+  | "to"
+  | "currency"
+  | "tag"
+  | "cardId"
+  | "credentialIds"
+  | "categoryIds"
+  | "search"
+  | "kind"
+  | "owner"
+>;
+export function getReviewInbox(scope: ReviewScope = {}, offset = 0, limit = 200) {
+  return getTransactions({
+    needsReview: "1",
+    limit,
+    sort: "date",
+    order: "desc",
+    ...scope,
+    offset,
+  });
 }
 
 export function unapproveTransaction(id: number) {

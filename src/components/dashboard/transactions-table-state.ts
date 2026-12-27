@@ -48,6 +48,7 @@ export interface TransactionsTableProps {
   categoryFilter: number[];
   onCategoryFilterChange: (categoryIds: number[]) => void;
   cardId?: number;
+  tagFilter?: string | null;
   onClearCard?: () => void;
   accountFilter: number[];
   onAccountFilterChange: (credentialIds: number[]) => void;
@@ -86,6 +87,7 @@ export function useTransactionsTable({
   categoryFilter,
   onCategoryFilterChange,
   cardId,
+  tagFilter,
   onClearCard,
   accountFilter,
   onAccountFilterChange,
@@ -362,7 +364,8 @@ export function useTransactionsTable({
   const activeFilterCount =
     Number(categoryFilter.length > 0) +
     Number(accountFilter.length > 0) +
-    Number(cardId !== undefined);
+    Number(cardId !== undefined) +
+    Number(!!tagFilter);
   const hasActiveFilters = activeFilterCount > 0;
   // The filters fold behind one button at every width: search and the list are what the screen is for, and the
   // filters are one tap away; open from the start if one is already set.

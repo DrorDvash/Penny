@@ -16,6 +16,11 @@ export const dynamic = "force-dynamic";
 export const GET = handle("currencies", async (request: Request) => {
   const ws = getWorkspaceIdFromRequest(request);
   const usage = getCurrencyUsage(ws, viewerHiddenRows(request, ws));
+  if (new URL(request.url).searchParams.get("usageOnly") === "1")
+    return NextResponse.json(
+      { currencies: usage.filter((u) => u.transactions > 0).map((u) => u.currency) },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   const today = israelToday();
   const base = (getGlobalSetting("base_currency") ?? "ILS").toUpperCase();
   const rates = await dailyRates([...new Set([...usage.map((u) => u.currency), base])], today);

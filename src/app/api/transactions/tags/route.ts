@@ -1,3 +1,4 @@
+import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { handle } from "@/server/lib/api-error";
 import { NextResponse } from "next/server";
 import { deleteTag, getTagRows, renameTag } from "@/server/db/queries/transactions";
@@ -8,7 +9,7 @@ import { normalizeTag, tagBreakdown, tagTotals } from "@/lib/tags";
 export const GET = handle("transactions/tags", async (request: Request) => {
   const workspaceId = getWorkspaceIdFromRequest(request);
   const tag = new URL(request.url).searchParams.get("tag");
-  const rows = getTagRows(workspaceId);
+  const rows = getTagRows(workspaceId, viewerHiddenRows(request, workspaceId));
   return NextResponse.json({
     tags: tagTotals(rows),
     breakdown: tag ? tagBreakdown(rows, tag) : [],

@@ -81,7 +81,10 @@ function mountTransactions({ unavailable = false } = {}) {
       summaries.push(searchParams);
       return jsonResponse({ income: { total: 0 }, expense: { total: 10 }, net: -10 });
     }
+    if (pathname === "/api/currencies") return jsonResponse({ currencies: ["USD", "ILS"] });
+    if (pathname === "/api/transactions/tags") return jsonResponse({ tags: [{ tag: "Test" }] });
     if (pathname === "/api/transactions") {
+      if (searchParams.has("needsReview")) return jsonResponse({ transactions: [row], total: 201 });
       requests.push(searchParams);
       if (unavailable && searchParams.has("cardId"))
         return jsonResponse({ transactions: [], total: 0, cards: [] });
@@ -151,6 +154,7 @@ it("combines original currency with a date range, validates it and clears dates 
   const user = userEvent.setup();
   const { requests } = mountTransactions();
   const period = await screen.findByRole("combobox", { name: "transactions.period" });
+  await screen.findByRole("option", { name: "USD" });
   await user.selectOptions(
     screen.getByRole("combobox", { name: "transactions.purchaseCurrency" }),
     "USD",
@@ -160,10 +164,10 @@ it("combines original currency with a date range, validates it and clears dates 
   const from = screen.getByLabelText("transactions.periodFrom");
   const to = screen.getByLabelText("transactions.periodTo");
   const apply = screen.getByRole("button", { name: "transactions.showPeriod" });
-  fireEvent.change(from, { target: { value: "2024-02-29" } });
-  fireEvent.change(to, { target: { value: "2024-02-01" } });
+  fireEvent.change(from, { target: { value: "29/02/2024" } });
+  fireEvent.change(to, { target: { value: "01/02/2024" } });
   expect(apply).toBeDisabled();
-  fireEvent.change(to, { target: { value: "2024-05-23" } });
+  fireEvent.change(to, { target: { value: "23/05/2024" } });
   await user.click(apply);
   await waitFor(() => expect(requests.at(-1)?.get("from")).toBe("2024-02-29"));
   expect(requests.at(-1)?.get("to")).toBe("2024-05-23");
@@ -172,4 +176,22 @@ it("combines original currency with a date range, validates it and clears dates 
   await waitFor(() => expect(requests.at(-1)?.has("from")).toBe(false));
   expect(requests.at(-1)?.has("to")).toBe(false);
   expect(requests.at(-1)?.get("currency")).toBe("USD");
+});
+
+it("offers only used currencies, filters a saved tag and shows the full review total", async () => {
+  const user = userEvent.setup();
+  const { requests } = mountTransactions();
+  await screen.findByText("Fixture purchase");
+  const currency = screen.getByRole("combobox", { name: "transactions.purchaseCurrency" });
+  expect(
+    within(currency)
+      .getAllByRole("option")
+      .map((x) => x.textContent),
+  ).toEqual(["transactions.anyCurrency", "USD", "ILS"]);
+  await user.click(screen.getByRole("button", { name: "transactions.filters" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "tags.allTags" }), "Test");
+  await waitFor(() => expect(requests.at(-1)?.get("tag")).toBe("Test"));
+  await user.click(await screen.findByText("review.tab (201)"));
+  expect(await screen.findByText("review.count")).toBeVisible();
+  expect(screen.getByText("1–1 / 201")).toBeVisible();
 });

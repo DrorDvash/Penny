@@ -1,7 +1,8 @@
 "use client";
-import { PeriodPicker } from "./period-picker";
+import { displayDate, PeriodPicker } from "./period-picker";
 import { transactionPeriod, validSpan, type Period } from "@/lib/transaction-period";
-import { allCurrencies } from "@/lib/currencies";
+import { fetchJSON } from "@/lib/api/core";
+import { getReviewInbox } from "@/lib/api/transactions";
 import { CardFilter } from "./card-filter";
 import { TransactionViews } from "./transaction-views";
 import { UpcomingCharges } from "./upcoming-charges";
@@ -25,7 +26,7 @@ import { OwnerSummary } from "./owner-summary";
 import { SettleLedger } from "./settle-ledger";
 import { KidSummary } from "./kid-summary";
 import { useHousehold } from "@/hooks/use-household";
-import { Plus, X, EyeOff, ListChecks } from "lucide-react";
+import { Plus, EyeOff, ListChecks } from "lucide-react";
 import { CleanupSheet } from "./cleanup-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { TransactionSheet } from "./transaction-sheet";
@@ -181,6 +182,26 @@ export function TransactionsPage() {
     allCategoriesQuery.data ?? [],
   );
 
+  const currencies = useQuery({
+    queryKey: ["currencies", "used"],
+    queryFn: () => fetchJSON<{ currencies: string[] }>("/api/currencies?usageOnly=1"),
+  });
+  const reviewScope = {
+    from: from || undefined,
+    to: to || undefined,
+    currency: currency || undefined,
+    tag: tagFilter ?? undefined,
+    cardId,
+    credentialIds: accountFilter.length ? accountFilter : undefined,
+    categoryIds: expandedCategoryIds,
+    search: search || undefined,
+    kind,
+    owner: ownerFilter || undefined,
+  };
+  const reviewCount = useQuery({
+    queryKey: ["transactions", "review-count", reviewScope],
+    queryFn: () => getReviewInbox(reviewScope, 0, 1),
+  });
   const transactionsQuery = useQuery({
     queryKey: [
       "transactions",
@@ -201,8 +222,7 @@ export function TransactionsPage() {
     ],
     queryFn: () =>
       getTransactions({
-        // `tag` is passed through as a query param by getTransactions.
-        ...({ tag: tagFilter ?? undefined } as object),
+        tag: tagFilter ?? undefined,
         from: from || undefined,
         to: to || undefined,
         currency: currency || undefined,
@@ -321,7 +341,7 @@ export function TransactionsPage() {
       <div className="mx-auto max-w-5xl space-y-4 px-4 pb-24 pt-3 max-sm:space-y-2 max-sm:pt-1 md:px-6 md:pb-8 lg:px-8">
         {/* One slim line opens the page: the month, the view, and the month's money in three numbers. The table follows at once. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {view === "all" && !kidFilter && (
+          {view !== "settle" && !kidFilter && (
             <>
               <PeriodPicker
                 period={period}
@@ -343,7 +363,7 @@ export function TransactionsPage() {
               )}
               {period !== "custom" && period !== "1" && from && (
                 <bdi className="text-xs tabular-nums" dir="ltr">
-                  {from} – {to}
+                  {displayDate(from)} – {displayDate(to)}
                 </bdi>
               )}
               <select
@@ -358,8 +378,8 @@ export function TransactionsPage() {
                 <option value="">{t("anyCurrency")}</option>
                 {[
                   ...new Set(
-                    ["ILS", "USD", "EUR", ...allCurrencies().map((c) => c.code), currency].filter(
-                      Boolean,
+                    [...(currencies.data?.currencies ?? []), currency].filter((c) =>
+                      /^[A-Z]{3,5}$/.test(c),
                     ),
                   ),
                 ].map((c) => (
@@ -385,8 +405,8 @@ export function TransactionsPage() {
               { value: "all", label: tReview("tabAll") },
               {
                 value: "review",
-                label: summaryQuery.data?.pendingReviewCount
-                  ? `${tReview("tab")} (${summaryQuery.data.pendingReviewCount})`
+                label: reviewCount.data?.total
+                  ? `${tReview("tab")} (${reviewCount.data.total})`
                   : tReview("tab"),
               },
               { value: "settle", label: tSettle("tab") },
@@ -431,7 +451,7 @@ export function TransactionsPage() {
           )}
         </div>
         {view === "review" ? (
-          <ReviewInbox />
+          <ReviewInbox key={JSON.stringify(reviewScope)} scope={reviewScope} />
         ) : view === "settle" ? (
           <SettleLedger />
         ) : (showSummary && summaryQuery.isError) ||
@@ -466,7 +486,11 @@ export function TransactionsPage() {
             <TransactionsTable
               merchantReview
               cardId={cardId}
-              onClearCard={() => setCardId(undefined)}
+              tagFilter={tagFilter}
+              onClearCard={() => {
+                setCardId(undefined);
+                setTagFilter(null);
+              }}
               kindFilter={
                 <Segmented
                   variant="track"
@@ -535,19 +559,28 @@ export function TransactionsPage() {
                     <EyeOff className="size-4" aria-hidden />
                     {tHidden("toggle")}
                   </button>
-                  {tagFilter && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTagFilter(null);
-                        setPage(0);
-                      }}
-                      aria-label={tTags("clearFilter", { tag: tagFilter })}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-muted px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      #{tagFilter} <X className="size-3.5" aria-hidden />
-                    </button>
-                  )}
+                  <select
+                    value={tagFilter ?? ""}
+                    aria-label={tTags("allTags")}
+                    className="h-10 max-w-48 rounded-lg border bg-background px-2 text-sm"
+                    onChange={(e) => {
+                      setTagFilter(e.target.value || null);
+                      setPage(0);
+                    }}
+                  >
+                    <option value="">{tTags("allTags")}</option>
+                    {[
+                      ...new Set(
+                        [...(tagsQuery.data?.tags ?? []).map((x) => x.tag), tagFilter].filter(
+                          Boolean,
+                        ),
+                      ),
+                    ].map((tag) => (
+                      <option key={tag} value={tag!}>
+                        #{tag}
+                      </option>
+                    ))}
+                  </select>
                 </>
               }
               allTags={(tagsQuery.data?.tags ?? []).map((x) => x.tag)}

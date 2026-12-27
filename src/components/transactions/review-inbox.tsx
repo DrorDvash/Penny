@@ -19,6 +19,7 @@ import {
   updateTransactionCategory,
   updateTransactionFields,
 } from "@/lib/api";
+import { rowCurrency } from "@/lib/transaction-period";
 import { formatCurrency, formatDate } from "@/lib/formatters";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { cn } from "@/lib/utils";
@@ -42,12 +43,18 @@ function confidencePercent(value: number | null | undefined): number | null {
   return Math.round(value > 1 ? value * 10 : value * 100);
 }
 
-export function ReviewInbox() {
+import type { ReviewScope } from "@/lib/api/transactions";
+export function ReviewInbox({ scope = {} }: { scope?: ReviewScope } = {}) {
+  const [offset, setOffset] = useState(0);
+  const nav = useTranslations("transactions");
   const t = useTranslations("review");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
-  const inbox = useQuery({ queryKey: ["transactions", "review"], queryFn: getReviewInbox });
+  const inbox = useQuery({
+    queryKey: ["transactions", "review", scope, offset],
+    queryFn: () => getReviewInbox(scope, offset),
+  });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => getCategories() });
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -231,6 +238,26 @@ export function ReviewInbox() {
       </QueryState>
     );
 
+  const total = inbox.data?.total ?? rows.length;
+  const move = (n: number) => {
+    setOffset(n);
+    setSelected(new Set());
+    setActive(0);
+  };
+  const pager = (offset > 0 || total > 200) && (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <button type="button" disabled={!offset} onClick={() => move(Math.max(0, offset - 200))}>
+        {nav("previous")}
+      </button>
+      <bdi dir="ltr">
+        {rows.length ? offset + 1 : 0}–{rows.length ? offset + rows.length : 0} / {total}
+      </bdi>
+      <button type="button" disabled={offset + 200 >= total} onClick={() => move(offset + 200)}>
+        {nav("next")}
+      </button>
+    </div>
+  );
+  if (!rows.length && offset) return <CardShell>{pager}</CardShell>;
   if (rows.length === 0) {
     return (
       <CardShell>
@@ -245,7 +272,7 @@ export function ReviewInbox() {
 
   return (
     <CardShell
-      label={t("count", { count: rows.length })}
+      label={t("count", { count: total })}
       action={
         <IconButton
           label={t("approveAll")}
@@ -257,6 +284,7 @@ export function ReviewInbox() {
         </IconButton>
       }
     >
+      {pager}
       <p id="review-keys" className="mb-3 text-footnote text-muted-foreground">
         {t("shortcuts")}
       </p>
@@ -322,7 +350,7 @@ export function ReviewInbox() {
                 )}
               </div>
               <span className="tabular-nums" dir="ltr">
-                {formatCurrency(r.chargedAmount, "ILS", locale)}
+                {formatCurrency(r.chargedAmount, rowCurrency(r), locale)}
               </span>
               <input
                 aria-label={t("memo", { name: r.description })}

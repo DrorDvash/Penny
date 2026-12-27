@@ -41,6 +41,11 @@ export function SimpleHomeHero({
 }) {
   const t = useTranslations("home.simple");
   const formatCurrency = useMoney();
+  const hasEstimate =
+    offset === 0 &&
+    cf.totalSpent >= 0 &&
+    cf.totalExpected > cf.totalSpent &&
+    formatCurrency(cf.totalExpected) !== formatCurrency(cf.totalSpent);
   const spentPct =
     cf.totalExpected > 0
       ? Math.min(100, (cf.totalSpent / cf.totalExpected) * 100)
@@ -84,29 +89,38 @@ export function SimpleHomeHero({
       <HeroActions review={review} />
       <div className="mx-auto mt-7 max-w-md">
         <div className="flex items-baseline justify-between gap-3 text-footnote">
-          <span className="text-muted-foreground">{t("spentSoFar")}</span>
+          <span className="text-muted-foreground">
+            {hasEstimate ? t("spentForecast") : t("spendingRing")}
+          </span>
           <span className="tabular-nums">
-            <bdi className="font-semibold">{formatCurrency(cf.totalSpent)}</bdi> /{" "}
-            <bdi className="text-muted-foreground">{formatCurrency(cf.totalExpected)}</bdi>
+            <bdi className="font-semibold">{formatCurrency(cf.totalSpent)}</bdi>
+            {hasEstimate && (
+              <>
+                {" "}
+                / <bdi className="text-muted-foreground">{formatCurrency(cf.totalExpected)}</bdi>
+              </>
+            )}
           </span>
         </div>
-        <div
-          className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--hover)]"
-          role="progressbar"
-          aria-valuenow={Math.round(spentPct)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={t("spentSoFar")}
-          aria-valuetext={t("meterText", {
-            spent: formatCurrency(cf.totalSpent),
-            expected: formatCurrency(cf.totalExpected),
-          })}
-        >
+        {hasEstimate && (
           <div
-            className="bar-in h-full rounded-full transition-[width] duration-500 ease-out"
-            style={{ width: `${spentPct}%`, background: "var(--accent-color)" }}
-          />
-        </div>
+            className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--hover)]"
+            role="progressbar"
+            aria-valuenow={Math.round(spentPct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={t("spentForecast")}
+            aria-valuetext={t("meterText", {
+              spent: formatCurrency(cf.totalSpent),
+              expected: formatCurrency(cf.totalExpected),
+            })}
+          >
+            <div
+              className="bar-in h-full rounded-full transition-[width] duration-500 ease-out"
+              style={{ width: `${spentPct}%`, background: "var(--accent-color)" }}
+            />
+          </div>
+        )}
       </div>
       {cardOnly && extra && <div className="mt-5 text-start">{extra}</div>}
       <MonthStrip value={month} onChange={onMonthChange} max={max} />

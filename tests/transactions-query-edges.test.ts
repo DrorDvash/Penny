@@ -688,6 +688,16 @@ it("filters original FX purchases across month boundaries without matching only 
   db.prepare(
     "UPDATE transactions SET original_currency='EUR',charged_currency='USD' WHERE id=?",
   ).run(c);
+  db.prepare("UPDATE transactions SET original_currency='$' WHERE id=?").run(b);
+  db.prepare("UPDATE transactions SET original_currency='€' WHERE id=?").run(c);
+  const usage = t.getCurrencyUsage(ws);
+  expect(usage.some((u) => u.currency === "$" || u.currency === "€")).toBe(false);
+  expect(usage.find((u) => u.currency === "USD")?.transactions).toBeGreaterThanOrEqual(2);
+  expect(
+    t
+      .queryTransactions(ws, { currency: "EUR", accountNumber: "fixture-fx" })
+      .transactions.map((r) => r.id),
+  ).toEqual([c]);
   const filter = { from: "2024-12-31", to: "2025-01-02", currency: "USD" };
   expect(t.queryTransactions(ws, filter).transactions.map((r) => r.id)).toEqual([b, a]);
   expect(t.queryTransactions(ws, { ...filter, excludeAccountNumbers: ["fixture-fx"] }).total).toBe(

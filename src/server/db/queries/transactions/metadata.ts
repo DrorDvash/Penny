@@ -6,19 +6,23 @@ import { visibleCardRows } from "../card-exclusion";
 import { getDb } from "../../index";
 
 /** Every tagged, counted transaction (for tag totals and breakdowns). */
-export function getTagRows(workspaceId: number): import("@/lib/tags").TagRow[] {
+export function getTagRows(
+  workspaceId: number,
+  hidden: string[] = [],
+): import("@/lib/tags").TagRow[] {
   return getDb()
     .prepare(
       `SELECT tt.tag, t.personal_amount AS amount, t.date, c.name AS category
        FROM transaction_tags tt
        JOIN transactions t ON t.id = tt.transaction_id
        LEFT JOIN categories c ON c.id = t.category_id
-       WHERE tt.workspace_id = ? AND t.is_excluded = 0 AND t.kind != 'transfer'`,
+       WHERE tt.workspace_id = ? AND t.workspace_id=tt.workspace_id AND t.deleted_at IS NULL AND t.account_number NOT IN (SELECT value FROM json_each(?)) AND t.is_excluded = 0 AND t.kind != 'transfer'`,
     )
-    .all(workspaceId) as import("@/lib/tags").TagRow[];
+    .all(workspaceId, JSON.stringify(hidden)) as import("@/lib/tags").TagRow[];
 }
 
-export const PURCHASE_CURRENCY = originalUnit("t.");
+// Group common statement symbols for browsing only. Do not infer settlement units or FX conversions.
+export const PURCHASE_CURRENCY = `CASE ${originalUnit("t.")} WHEN '$' THEN 'USD' WHEN 'US$' THEN 'USD' WHEN '€' THEN 'EUR' ELSE ${originalUnit("t.")} END`;
 /** Currencies in use: transactions by original currency plus assets, with how many of each. */
 export function getCurrencyUsage(
   workspaceId: number,
@@ -29,7 +33,7 @@ export function getCurrencyUsage(
       `SELECT currency, SUM(tx) AS transactions, SUM(asset) AS assets FROM (
          SELECT ${PURCHASE_CURRENCY} AS currency, 1 AS tx, 0 AS asset FROM transactions t WHERE workspace_id = ? AND deleted_at IS NULL AND ${visibleCardRows} AND ${PURCHASE_CURRENCY} IS NOT NULL AND account_number NOT IN (SELECT value FROM json_each(?))
          UNION ALL
-         SELECT UPPER(currency), 0, 1 FROM assets WHERE workspace_id = ? AND currency IS NOT NULL AND currency != ''
+         SELECT CASE UPPER(TRIM(currency)) WHEN '€' THEN 'EUR' WHEN 'US$' THEN 'USD' WHEN '$' THEN 'USD' ELSE UPPER(TRIM(currency)) END, 0, 1 FROM assets WHERE workspace_id = ? AND currency IS NOT NULL AND currency != ''
        ) GROUP BY currency ORDER BY transactions + assets DESC`,
     )
     .all(workspaceId, JSON.stringify(hidden), workspaceId) as {
