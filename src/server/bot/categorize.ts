@@ -45,7 +45,7 @@ function suggestions(ws: number, description: string): { id: number; name: strin
 
 /** The card for the uncategorized expense at `offset` (skipped ones push the offset forward). */
 export function categorizeCard(ws: number, offset = 0, hide = false, note?: string): Card {
-  const ids = getUncategorizedIdsByKind(ws, "expense");
+  const ids = getUncategorizedIdsByKind(ws, "expense", "ils");
   const head = note ? `${note}\n\n` : "";
   if (ids.length === 0)
     return { text: `${head}✨ הכל מסווג. אין עסקאות שמחכות.`, markup: { inline_keyboard: [] } };

@@ -91,7 +91,7 @@ export const POST = handle("categorize/preview", async (request: Request) => {
           txns.map((t) => ({
             description: t.description,
             amount: t.chargedAmount,
-            currency: t.originalCurrency,
+            currency: t.currency,
             memo: t.memo,
           })),
           categoryInput,

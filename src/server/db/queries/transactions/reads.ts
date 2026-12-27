@@ -160,33 +160,36 @@ export function getUncategorizedSpend(
   return { spent: row.spent, count: row.count };
 }
 
-export function getUncategorizedTransactionIds(workspaceId: number): number[] {
+// A category is a label, not an ILS aggregation. Keep the bot's ILS-only display
+// separate and never reinterpret amounts or rewrite currency fields on stored rows.
+function uncategorizedIds(
+  workspaceId: number,
+  kind: "expense" | "income" | null,
+  scope: "all" | "ils",
+): number[] {
   const rows = getDb()
     .prepare(
       `SELECT id FROM transactions
-       WHERE workspace_id = ? AND category_id IS NULL AND kind != 'transfer' AND is_excluded = 0
-         AND deleted_at IS NULL
-         AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'
+       WHERE workspace_id = ? AND category_id IS NULL AND category_source IS NOT 'user'
+         AND kind IN ('expense', 'income') AND is_excluded = 0 AND deleted_at IS NULL
+         AND (? IS NULL OR kind = ?)
+         ${scope === "ils" ? "AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'" : ""}
        ORDER BY date DESC`,
     )
-    .all(workspaceId) as { id: number }[];
+    .all(workspaceId, kind, kind) as { id: number }[];
   return rows.map((r) => r.id);
+}
+
+export function getUncategorizedTransactionIds(workspaceId: number): number[] {
+  return uncategorizedIds(workspaceId, null, "all");
 }
 
 export function getUncategorizedIdsByKind(
   workspaceId: number,
   kind: "expense" | "income",
+  scope: "all" | "ils" = "all",
 ): number[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id FROM transactions
-       WHERE workspace_id = ? AND category_id IS NULL AND kind = ? AND is_excluded = 0
-         AND deleted_at IS NULL
-         AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'
-       ORDER BY date DESC`,
-    )
-    .all(workspaceId, kind) as { id: number }[];
-  return rows.map((r) => r.id);
+  return uncategorizedIds(workspaceId, kind, scope);
 }
 
 export interface TransactionsSummary {

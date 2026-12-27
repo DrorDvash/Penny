@@ -3,34 +3,37 @@ import "server-only";
 import { isGeneric, listGenericPatterns } from "../../../lib/generic-descriptions";
 import { getDb } from "../../index";
 
-export function getTransactionsForCategorization(
-  workspaceId: number,
-  ids: number[],
-): {
+interface CategoryInput {
   id: number;
   description: string;
   chargedAmount: number;
   originalCurrency: string;
+  chargedCurrency: string | null;
   memo: string | null;
-}[] {
+}
+
+// Pair the charged amount with its own currency. Never guess ILS from an
+// unrecognized symbol or pass arbitrary statement text as a currency code.
+function categoryCurrency(row: CategoryInput): string {
+  const code = (row.chargedCurrency?.trim() || row.originalCurrency?.trim() || "").toUpperCase();
+  if (/^(?:ILS|NIS|₪|ש["״]?ח|שקל|שקלים)$/.test(code)) return "ILS";
+  return /^[A-Z]{3,5}$/.test(code) ? code : "XXX";
+}
+
+export function getTransactionsForCategorization(workspaceId: number, ids: number[]) {
   if (ids.length === 0) return [];
-  const placeholders = ids.map(() => "?").join(",");
   const rows = getDb()
     .prepare(
       `SELECT id, description, charged_amount as chargedAmount,
-              original_currency as originalCurrency, memo
-       FROM transactions WHERE workspace_id = ? AND id IN (${placeholders})`,
+              original_currency as originalCurrency, charged_currency as chargedCurrency, memo
+       FROM transactions WHERE workspace_id = ? AND id IN (SELECT value FROM json_each(?))`,
     )
-    .all(workspaceId, ...ids) as {
-    id: number;
-    description: string;
-    chargedAmount: number;
-    originalCurrency: string;
-    memo: string | null;
-  }[];
-  // Generic descriptions ("העברה") say nothing about the merchant: memory, dictionary and AI all skip them, so they stay in review.
+    .all(workspaceId, JSON.stringify(ids)) as CategoryInput[];
+  // Generic descriptions cannot identify the merchant even when the currency is known.
   const generic = listGenericPatterns(workspaceId);
-  return generic.length ? rows.filter((r) => !isGeneric(r.description, generic)) : rows;
+  return rows
+    .filter((r) => !generic.length || !isGeneric(r.description, generic))
+    .map((row) => ({ ...row, currency: categoryCurrency(row) }));
 }
 
 export function updateTransactionCategory(

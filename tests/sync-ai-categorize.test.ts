@@ -58,6 +58,28 @@ function reset() {
 beforeEach(reset);
 
 describe("AI categorization lane", () => {
+  it.each([
+    ["ILS", "USD", "ILS"],
+    ["₪", "USD", "ILS"],
+    ["NIS", "ILS", "ILS"],
+    ["USD", "USD", "USD"],
+  ])(
+    "pairs the charged amount in %s with the right code for an original %s purchase",
+    async (charged, original, expected) => {
+      getDb()
+        .prepare(
+          "UPDATE transactions SET charged_currency=?, original_currency=?, original_amount=-13",
+        )
+        .run(charged, original);
+      const categorize = vi.fn().mockResolvedValue([]);
+      fake.provider = { categorize };
+      await categorizeWithAI(1);
+      expect(categorize.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ amount: -50, currency: expected }),
+      ]);
+    },
+  );
+
   it("does nothing when no provider is configured", async () => {
     setGlobalSetting("ai_provider", "none");
     expect(await categorizeWithAI(1)).toEqual({ categorized: 0, warning: null });

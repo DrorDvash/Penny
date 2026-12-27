@@ -96,7 +96,7 @@ export async function categorizeWithAI(
           batch.map((transaction) => ({
             description: transaction.description,
             amount: transaction.chargedAmount,
-            currency: transaction.originalCurrency,
+            currency: transaction.currency,
             memo: transaction.memo,
           })),
           categoryInput,
