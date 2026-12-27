@@ -221,7 +221,7 @@ function automatic(row: Row) {
   );
 }
 
-function inventory(ws: number) {
+function inventory(ws: number, transactionId?: number) {
   const categories = getAllCategories(ws, undefined, { leavesOnly: true }).map(
     ({ id, name, kind }) => ({ id, name, kind }),
   );
@@ -250,14 +250,15 @@ function inventory(ws: number) {
         kind: r.kind,
         label: r.label,
         rank: match(r)[0]?.rank ?? 0,
-        count: items.filter(open).length,
-        automatic: items.filter(automatic).length,
+        picked: items.some((i) => i.id === transactionId),
+        count: items.filter((i) => i.id !== transactionId && open(i)).length,
+        automatic: items.filter((i) => i.id !== transactionId && automatic(i)).length,
         first: items[items.length - 1].date,
         last: r.date,
       };
     })
     .sort((a, b) => b.count - a.count);
-  const version = digest([ws, all, categories, learned]);
+  const version = digest([ws, transactionId, all, categories, learned]);
   return {
     byRevision,
     all,
@@ -272,8 +273,11 @@ function inventory(ws: number) {
   };
 }
 
-export function merchantPreview(ws: number) {
-  return inventory(ws).view;
+export function merchantPreview(ws: number, transactionId?: number) {
+  const { view, all } = inventory(ws, transactionId);
+  if (transactionId && !all.some((g) => g.picked))
+    throw new ApiError("Group unavailable", 404, "not_found");
+  return view;
 }
 
 type Snapshot = {
@@ -296,9 +300,13 @@ export function applyMerchantGroup(
   const db = getDb();
   return db
     .transaction(() => {
-      const { byRevision, all, saved, view } = inventory(ws);
+      const { byRevision, all, saved, view } = inventory(ws, selection?.transactionId);
       const anchor = all.find((g) => g.revision === revision);
-      if (!anchor || !view.categories.some((c) => c.kind === anchor.kind && c.id === category))
+      if (
+        !anchor ||
+        (selection?.transactionId && !anchor.picked) ||
+        !view.categories.some((c) => c.kind === anchor.kind && c.id === category)
+      )
         return conflict();
       const opts: Selection = selection ?? {
         version: view.version,
@@ -315,6 +323,12 @@ export function applyMerchantGroup(
       const items = plan.selected
         .flatMap((g) => byRevision.get(g.revision)!)
         .filter((r) => (opts.past && open(r)) || (opts.automatic && automatic(r)));
+      if (opts.transactionId) {
+        // A single explicit correction is independent of the optional historical matches.
+        const picked = byRevision.get(revision)?.find((r) => r.id === opts.transactionId);
+        if (!picked) return conflict();
+        if (!items.includes(picked)) items.push(picked);
+      }
       const learned: Snapshot["learned"] = [];
       const guard = new Set<number>();
       if (remember) {
@@ -358,9 +372,12 @@ export function applyMerchantGroup(
       const update =
         db.prepare(`UPDATE transactions SET category_id=?,category_source='user',category_origin='user',
    category_reasons_json=NULL,category_confidence=NULL,ai_confidence=NULL,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')
-   WHERE workspace_id=? AND id=? AND category_id IS ? AND category_source IS NOT 'user'`);
+   WHERE workspace_id=? AND id=? AND category_id IS ? AND (category_source IS NOT 'user' OR id=?)`);
       for (const item of items)
-        if (update.run(category, ws, item.id, item.category).changes !== 1) conflict();
+        if (
+          update.run(category, ws, item.id, item.category, opts.transactionId ?? null).changes !== 1
+        )
+          conflict();
       const token = "merchant-" + randomUUID();
       const after = rows(
         ws,

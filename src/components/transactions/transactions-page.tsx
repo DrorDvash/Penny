@@ -464,6 +464,7 @@ export function TransactionsPage() {
         ) : (
           <>
             <TransactionsTable
+              merchantReview
               cardId={cardId}
               onClearCard={() => setCardId(undefined)}
               kindFilter={

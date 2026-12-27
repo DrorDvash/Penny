@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupList } from "@/components/rules/merchant-groups";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,7 @@ export function TransactionsTable(props: TransactionsTableProps) {
   return (
     // overflow-clip (not hidden) so the sticky day headers can stick to the page.
     <Card className="overflow-clip rounded-3xl bg-card shadow-none">
+      {table.inline && <GroupList inline={table.inline} />}
       <NewCategoryDialog
         open={table.newCatFor !== null}
         onOpenChange={(o) => !o && table.setNewCatFor(null)}

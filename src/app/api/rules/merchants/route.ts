@@ -20,6 +20,7 @@ const command = z.union([
       remember: z.boolean(),
       selection: z
         .object({
+          transactionId: z.number().int().positive().safe().optional(),
           version: z.string().regex(/^[a-f0-9]{64}$/),
           mode: z.enum(["merchant", "exact", "contains"]),
           scope: z.enum(["all", "selected", "current"]),
@@ -45,7 +46,10 @@ function scope(request: Request) {
 
 export const GET = handle("rules/merchants", async (request: Request) => {
   const { ws } = scope(request);
-  return NextResponse.json(merchantPreview(ws), {
+  const raw = new URL(request.url).searchParams.get("transactionId");
+  if (raw !== null && (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))))
+    throw new ApiError("Invalid transaction", 400, "bad_input");
+  return NextResponse.json(merchantPreview(ws, raw === null ? undefined : Number(raw)), {
     headers: { "Cache-Control": "private, no-store" },
   });
 });

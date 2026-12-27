@@ -2618,6 +2618,8 @@
     "upcomingLater": "Upcoming"
   },
   "rules": {
+    "groupAlso": "{count, plural, one {Include # other uncategorized transaction} other {Include # other uncategorized transactions}}",
+    "groupOnly": "Only this transaction",
     "groupLearned": "Saved for future syncs",
     "groupForget": "Stop remembering",
     "groupForgot": "Memory removed. Existing categories were retained.",

@@ -2,7 +2,7 @@ import { it, vi, expect } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithQuery } from "./helpers";
-import { MerchantGroups } from "@/components/rules/merchant-groups";
+import { MerchantGroups, merchantEntry, GroupList } from "@/components/rules/merchant-groups";
 import { fetchJSON } from "@/lib/api/core";
 
 vi.mock("@/lib/api/core", () => ({
@@ -97,4 +97,48 @@ it("requires selection and confirmation, defaults to all accounts and future lea
     body: { token: "token" },
   });
   expect(await screen.findByText("ספק Test")).toBeInTheDocument();
+});
+
+it("can learn from a transaction without recategorizing older purchases", async () => {
+  const user = userEvent.setup();
+  const load = vi
+    .mocked(fetchJSON)
+    .mockReset()
+    .mockResolvedValueOnce({
+      categories: [{ id: 1, kind: "expense", name: "Coffee" }],
+      version: "v",
+      others: [],
+      learned: [],
+      groups: [
+        {
+          picked: true,
+          description: "Sample",
+          kind: "expense",
+          revision: "r",
+          count: 3,
+          automatic: 0,
+          sourceId: "s",
+          rank: 0,
+          identity: "m",
+          label: "Test",
+          first: "2025-01-01",
+          last: "2026-01-01",
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ token: "saved", count: 1 });
+  const saved = vi.fn();
+  const entry = await merchantEntry(42, 1);
+  renderWithQuery(<GroupList inline={{ entry: entry!, saved, close: vi.fn(), failed: vi.fn() }} />);
+  await user.click(screen.getByLabelText("rules.groupAlso"));
+  await user.click(screen.getByText("rules.groupApply"));
+  expect(load).toHaveBeenLastCalledWith("/api/rules/merchants", {
+    method: "POST",
+    body: expect.objectContaining({
+      category: 1,
+      remember: true,
+      selection: expect.objectContaining({ transactionId: 42, past: false, automatic: false }),
+    }),
+  });
+  expect(saved).toHaveBeenCalledWith("saved");
 });
