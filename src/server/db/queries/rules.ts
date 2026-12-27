@@ -103,7 +103,9 @@ export function applyRulesToSyncRun(workspaceId: number, syncRunId: number): num
     .prepare(
       `SELECT id, description, charged_amount as chargedAmount, account_number as accountNumber
        FROM transactions
-       WHERE workspace_id = ? AND sync_run_id = ? AND category_source IS NULL`,
+       WHERE workspace_id = ? AND sync_run_id = ? AND category_source IS NULL
+       AND deleted_at IS NULL AND is_excluded=0
+       AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)`,
     )
     .all(workspaceId, syncRunId) as {
     id: number;
@@ -120,7 +122,9 @@ export function applyRulesToSyncRun(workspaceId: number, syncRunId: number): num
          kind = COALESCE(?, kind),
          needs_review = CASE WHEN ? IS NULL THEN needs_review ELSE ? END,
          updated_at = datetime('now')
-     WHERE id = ? AND workspace_id = ?`,
+     WHERE id = ? AND workspace_id = ? AND category_source IS NOT 'user'
+       AND deleted_at IS NULL AND is_excluded=0
+       AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)`,
   );
 
   let changed = 0;
@@ -128,7 +132,7 @@ export function applyRulesToSyncRun(workspaceId: number, syncRunId: number): num
     for (const row of rows) {
       const hit = applyRules(row, rules);
       if (!hit) continue;
-      update.run(
+      changed += update.run(
         hit.categoryId ?? null,
         hit.categoryId ?? null,
         hit.categoryId ?? null,
@@ -137,8 +141,7 @@ export function applyRulesToSyncRun(workspaceId: number, syncRunId: number): num
         reviewMode ? 1 : 0,
         row.id,
         workspaceId,
-      );
-      changed++;
+      ).changes;
     }
   })();
   return changed;
@@ -153,6 +156,8 @@ function matchPast(workspaceId: number, rule: NewRule): PastRow[] {
       `SELECT id, description, charged_amount as chargedAmount, account_number as accountNumber
        FROM transactions
        WHERE workspace_id = ? AND category_source IS NOT 'user'
+       AND deleted_at IS NULL AND is_excluded=0
+       AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)
        ORDER BY date DESC, id DESC`,
     )
     .all(workspaceId) as PastRow[];
@@ -201,7 +206,9 @@ export function applyRuleToPastWithUndo(
          kind = COALESCE(?, kind),
          needs_review = CASE WHEN ? IS NULL THEN needs_review ELSE 0 END,
          updated_at = datetime('now')
-     WHERE id = ? AND workspace_id = ?`,
+     WHERE id = ? AND workspace_id = ? AND category_source IS NOT 'user'
+       AND deleted_at IS NULL AND is_excluded=0
+       AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)`,
   );
   const cat = rule.categoryId ?? null;
   const undoToken = randomUUID();
@@ -213,7 +220,10 @@ export function applyRuleToPastWithUndo(
       JSON.stringify({ rows }),
     );
     db.prepare("DELETE FROM reconcile_undo WHERE created_at<datetime('now','-1 day')").run();
-    for (const row of hits) update.run(cat, cat, cat, rule.kind ?? null, cat, row.id, workspaceId);
+    for (const row of hits) {
+      if (update.run(cat, cat, cat, rule.kind ?? null, cat, row.id, workspaceId).changes !== 1)
+        throw new Error("The selection changed. Preview this rule again.");
+    }
   })();
   return { applied: hits.length, undoToken };
 }

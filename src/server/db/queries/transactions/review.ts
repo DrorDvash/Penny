@@ -78,6 +78,7 @@ export function batchUpdateCategories(
          category_reasons_json = ?,
          updated_at = datetime('now')
      WHERE workspace_id = ? AND id = ? AND category_source IS NOT 'user'
+     AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)
      AND EXISTS (SELECT 1 FROM categories c WHERE c.id = ? AND c.workspace_id = transactions.workspace_id)`,
   );
 

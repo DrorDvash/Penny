@@ -172,6 +172,7 @@ function uncategorizedIds(
       `SELECT id FROM transactions
        WHERE workspace_id = ? AND category_id IS NULL AND category_source IS NOT 'user'
          AND kind IN ('expense', 'income') AND is_excluded = 0 AND deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM transaction_allocations WHERE transaction_id=transactions.id)
          AND (? IS NULL OR kind = ?)
          ${scope === "ils" ? "AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'" : ""}
        ORDER BY date DESC`,

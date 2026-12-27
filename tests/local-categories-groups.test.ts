@@ -1,3 +1,5 @@
+import { batchUpdateCategories } from "@/server/db/queries/transactions";
+import { applyRuleToPast, createRule, applyRulesToSyncRun } from "@/server/db/queries/rules";
 import { expect, it } from "vitest";
 import { getDb } from "@/server/db";
 import { setAccountShare } from "@/server/db/queries/account-shares";
@@ -183,4 +185,24 @@ it("forgets a scoped choice without clearing its historical categories", () => {
   add();
   expect(categorizeWithStats(ws).done).toBe(0);
   expect(merchantPreview(ws).groups.map((g) => g.count)).toEqual([1]);
+});
+
+it("preserves split allocations even when the parent has no manual source after reconciliation", () => {
+  const { ws, db, category, add, a } = setup();
+  const id = add(a, "רב־קו");
+  db.prepare(
+    "INSERT INTO transaction_allocations(transaction_id,position,category_id,amount_cents) VALUES(?,1,?,1000)",
+  ).run(id, category);
+  expect(categorizeWithStats(ws).done).toBe(0);
+  const rule = { field: "merchant", op: "equals", value: "רב־קו", categoryId: category } as const;
+  createRule(ws, rule);
+  const { run } = db.prepare("SELECT sync_run_id AS run FROM transactions WHERE id=?").get(id) as {
+    run: number;
+  };
+  expect(applyRulesToSyncRun(ws, run)).toBe(0);
+  expect(applyRuleToPast(ws, rule)).toBe(0);
+  batchUpdateCategories(ws, [{ id, categoryId: category }]);
+  expect(
+    db.prepare("SELECT amount_cents FROM transaction_allocations WHERE transaction_id=?").all(id),
+  ).toEqual([{ amount_cents: 1000 }]);
 });
