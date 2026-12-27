@@ -1,5 +1,9 @@
 import "server-only";
-import { setHapoalimDevice } from "@/server/db/queries/bank-credentials";
+import {
+  getBankCredentials,
+  getRequiresManualTwoFactor,
+  setHapoalimDevice,
+} from "@/server/db/queries/bank-credentials";
 import { randomUUID } from "node:crypto";
 import { accessEnabled, currentUser } from "@/server/lib/user-access";
 import { pennyEnv } from "@/lib/legacy-names";
@@ -103,5 +107,39 @@ export function hapoalimChannel(
         signal.addEventListener("abort", cancel, { once: true });
         if (signal.aborted) cancel();
       }),
+  };
+}
+
+// Unattended runs never register a browser challenge or supply an answer.
+export function scheduledHapoalimChannel(
+  workspaceId: number,
+  id: number,
+  credentials: Record<string, string>,
+) {
+  const revision = credentials.hapoalimDeviceTokenGrant;
+  const active = () =>
+    getRequiresManualTwoFactor(workspaceId, id) &&
+    getBankCredentials(workspaceId, id)?.hapoalimDeviceTokenGrant === revision;
+  if (!revision || !credentials.otpLongTermToken || !active()) return;
+  let challenged = false;
+  let next: string | undefined;
+  return {
+    signal: new AbortController().signal,
+    remember(token: string) {
+      next = token;
+      return true;
+    },
+    async ask(): Promise<string> {
+      challenged = true;
+      setHapoalimDevice(workspaceId, id, true, { revision, token: null });
+      throw new Error("Manual verification required");
+    },
+    finish() {
+      if (challenged) return "challenge";
+      const valid = next
+        ? setHapoalimDevice(workspaceId, id, true, { revision, token: next })
+        : active();
+      return valid ? "active" : "revoked";
+    },
   };
 }

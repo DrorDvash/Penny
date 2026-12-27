@@ -303,7 +303,7 @@ export function setHapoalimDevice(
   workspaceId: number,
   credentialId: number,
   enabled: boolean,
-  replacement?: { revision: string; token: string },
+  replacement?: { revision: string; token: string | null },
 ): boolean {
   return getDb().transaction(() => {
     const meta = getBankCredentialMeta(workspaceId, credentialId);
@@ -319,7 +319,8 @@ export function setHapoalimDevice(
     delete creds.otpLongTermToken;
     delete creds.hapoalimDeviceTokenGrant;
     if (enabled) creds.hapoalimDeviceTokenGrant = randomUUID();
-    if (replacement) creds.otpLongTermToken = replacement.token;
+    // A challenge clears only the stale token. Keep opt-in for the next manual login.
+    if (replacement?.token) creds.otpLongTermToken = replacement.token;
     saveBankCredentials(workspaceId, "hapoalim", creds, { credentialId });
     return true;
   })();

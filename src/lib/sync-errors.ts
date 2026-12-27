@@ -31,6 +31,7 @@ export const SYNC_ERRORS = {
     "Penny could not verify the full Hapoalim date range. No transactions were imported from this attempt.",
   hapoalimUnknown: "The Hapoalim connector stopped without confirming sign-in.",
   hapoalimStopped: "The Hapoalim verification process was cancelled, expired or unavailable.",
+  hapoalimManualRequired: "Hapoalim requires verification. Start a manual sync in Connections.",
   hapoalimSave:
     "Penny received Hapoalim data but could not finish saving or processing it. Check existing transactions before another sync.",
   botBlocked:

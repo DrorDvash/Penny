@@ -21,7 +21,7 @@ import { applyRulesToSyncRun } from "@/server/db/queries/rules";
 import { reconcileFlows } from "@/server/finance/pairing";
 import { categorizeWithStats } from "./categorize-local";
 import { categorizeWithAI } from "./ai-categorize";
-import { hapoalimChannel, usesHapoalimSms } from "./hapoalim-sms";
+import { hapoalimChannel, scheduledHapoalimChannel, usesHapoalimSms } from "./hapoalim-sms";
 import { scrapeBankIsolated } from "@/server/scrapers/isolate";
 import { connectOpenBanking } from "@/server/open-banking/client";
 import { connectWise } from "@/server/wise/client";
@@ -111,6 +111,7 @@ function supportsProgrammaticTwoFactor(provider: BankProvider): boolean {
 }
 
 interface RunScrapeArgs {
+  scheduled?: boolean;
   interactiveRequest?: Request;
   workspaceId: number;
   workspaceName: string;
@@ -225,10 +226,15 @@ export async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeR
   }
 
   if (usesHapoalimSms(provider, manualTwoFactor)) {
-    const channel = hapoalimChannel(args.interactiveRequest, workspaceId, {
-      id: credentialId,
-      credentials,
-    });
+    const scheduled = args.scheduled
+      ? scheduledHapoalimChannel(workspaceId, credentialId, credentials)
+      : undefined;
+    const channel = args.scheduled
+      ? scheduled
+      : hapoalimChannel(args.interactiveRequest, workspaceId, {
+          id: credentialId,
+          credentials,
+        });
     if (!channel)
       return {
         success: false,
@@ -236,7 +242,7 @@ export async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeR
         retryable: false,
         errorMessage: "Start verification in Penny.",
       };
-    return scrapeBankIsolated({
+    const outcome = await scrapeBankIsolated({
       workspaceId,
       provider,
       credentials,
@@ -245,6 +251,16 @@ export async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeR
       hapoalimSms: channel,
       hapoalimHistory: true,
     });
+    const state = scheduled?.finish();
+    if (state === "challenge" || state === "revoked")
+      return {
+        success: false,
+        accounts: [],
+        retryable: false,
+        errorMessage:
+          state === "challenge" ? SYNC_ERRORS.hapoalimManualRequired : "Device permission changed.",
+      };
+    return outcome;
   }
 
   if (manualTwoFactor) {
@@ -347,6 +363,7 @@ async function syncOneCredential(
   send: SyncEventSender,
   mode: PostProcessMode = "inline",
   interactiveRequest?: Request,
+  scheduled = false,
 ): Promise<ProviderResult> {
   const provider = meta.provider as BankProvider;
   // A scrape abandoned at the deadline may still hold a login; a second one to the same bank can lock the account.
@@ -376,6 +393,7 @@ async function syncOneCredential(
       inFlight.add(meta.id);
       const scrape = runScrapeForProvider({
         interactiveRequest,
+        scheduled,
         workspaceId,
         workspaceName,
         credentialId: meta.id,
@@ -541,7 +559,12 @@ export async function syncWorkspace(
         credentials &&
         !interactive &&
         ((supportsProgrammaticTwoFactor(provider) && !credentials.otpLongTermToken) ||
-          getRequiresManualTwoFactor(workspaceId, meta.id))
+          (getRequiresManualTwoFactor(workspaceId, meta.id) &&
+            !(
+              usesHapoalimSms(provider, true) &&
+              credentials.otpLongTermToken &&
+              credentials.hapoalimDeviceTokenGrant
+            )))
       )
         continue;
       if (!credentials) {
@@ -578,6 +601,7 @@ export async function syncWorkspace(
           send,
           mode,
           interactive ? options.interactiveRequest : undefined,
+          !interactive,
         );
         results.push(result);
         send("provider-done", {

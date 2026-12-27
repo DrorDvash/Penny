@@ -196,3 +196,58 @@ it("does not retain callback material or commit after cancelling enrollment", as
   expect((await (await first).json()).success).toBe(false);
   expect(creds(id).otpLongTermToken).toBeUndefined();
 }, 12000);
+
+it.each(["remember", "one-challenge"])(
+  "schedules opted-in Hapoalim once and stops on a challenge (%s)",
+  async (name) => {
+    const { syncWorkspace } = await import("@/server/sync/orchestrator");
+    const { listNotifications } = await import("@/server/db/queries/notifications");
+    const { createSyncRun, completeSyncRun } = await import("@/server/db/queries/sync-runs");
+    const id = add(name);
+    const schedule = () => syncWorkspace(1, id, vi.fn(), false, { mode: "enqueue" });
+    expect((await schedule()).providers).toHaveLength(0);
+    expect(setHapoalimDevice(1, id, true)).toBe(true);
+    expect((await schedule()).providers).toHaveLength(0);
+    expect(
+      setHapoalimDevice(1, id, true, {
+        revision: creds(id).hapoalimDeviceTokenGrant,
+        token: "v1.syntheticFirst",
+      }),
+    ).toBe(true);
+    const outcome = await schedule();
+    expect(outcome.providers).toHaveLength(1);
+    expect(pendingHapoalimSms(request(), 1)).toBeUndefined();
+    expect(JSON.stringify(outcome)).not.toContain("syntheticFirst");
+    if (name === "remember") {
+      expect(creds(id).otpLongTermToken).toBe("v1.syntheticNext");
+      expect(outcome.providers[0].ok).toBe(true);
+    } else {
+      expect(outcome.providers[0]).toMatchObject({ ok: false, retryable: false });
+      expect(creds(id).otpLongTermToken).toBeUndefined();
+      expect(creds(id).hapoalimDeviceTokenGrant).toBeTruthy();
+      expect((await schedule()).providers).toHaveLength(0);
+      const needsManual = () =>
+        listNotifications(1).filter((n) => n.kind === "syncFailed" && n.manualVerification);
+      expect(needsManual()).toHaveLength(1);
+      completeSyncRun(createSyncRun(1, "hapoalim", id, "2026-01-01"), 0, 0);
+      expect(needsManual()).toHaveLength(0);
+    }
+  },
+);
+
+it("discards an unattended result if the enrollment was withdrawn while waiting", async () => {
+  const { scheduledHapoalimChannel } = await import("@/server/sync/hapoalim-sms");
+  const id = add();
+  setHapoalimDevice(1, id, true);
+  setHapoalimDevice(1, id, true, {
+    revision: creds(id).hapoalimDeviceTokenGrant,
+    token: "v1.syntheticFirst",
+  });
+  const saved = creds(id);
+  const channel = scheduledHapoalimChannel(1, id, saved)!;
+  setHapoalimDevice(1, id, false);
+  channel.remember("v1.syntheticNext");
+  expect(channel.finish()).toBe("revoked");
+  expect(creds(id).otpLongTermToken).toBeUndefined();
+  expect(scheduledHapoalimChannel(1, id, saved)).toBeUndefined();
+});

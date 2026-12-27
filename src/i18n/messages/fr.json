@@ -597,6 +597,7 @@
     "hapoalimCoverage": "Penny n’a pas pu vérifier toute la période demandée à Hapoalim. Aucune opération importée lors de cette tentative.",
     "hapoalimUnknown": "Le connecteur Hapoalim s’est arrêté sans confirmer la connexion.",
     "hapoalimStopped": "La vérification Hapoalim a été annulée, a expiré ou est indisponible.",
+    "hapoalimManualRequired": "Hapoalim demande une vérification. Lancez une synchronisation manuelle dans Connexions.",
     "hapoalimSave": "Penny a reçu les données de Hapoalim, mais leur enregistrement ou traitement a échoué. Vérifiez les opérations avant toute nouvelle synchronisation.",
     "unknown": "La connexion à la banque a échoué. Réessayez dans quelques minutes.",
     "botBlocked": "La banque a suspendu la synchronisation pour le moment. La situation se rétablit généralement en quelques heures, souvent le lendemain matin. Réessayez plus tard.",
