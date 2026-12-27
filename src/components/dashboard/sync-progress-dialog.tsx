@@ -181,10 +181,10 @@ function ProviderRowView({
         </div>
 
         <div className="relative min-w-0 flex-1">
-          <div className="break-words text-sm font-medium">
-            <bdi>{row.label || label}</bdi>
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+            <bdi className="min-w-0 break-words">{row.label || label}</bdi>
             {row.label && row.label !== label && (
-              <bdi className="ms-2 text-xs font-normal text-muted-foreground">{label}</bdi>
+              <bdi className="text-xs font-normal text-muted-foreground">{label}</bdi>
             )}
           </div>
           <div className="truncate text-xs text-muted-foreground">
