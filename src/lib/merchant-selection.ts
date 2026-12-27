@@ -1,6 +1,7 @@
 // Shared by the review form and the server, which recomputes against the current grants.
 export type MatchMode = "merchant" | "exact" | "contains";
 export type Selection = {
+  transactionId?: number;
   version: string;
   scope: "all" | "selected" | "current";
   sources: string[];
@@ -26,6 +27,7 @@ export function priority(local: boolean, mode: MatchMode, text = "") {
 }
 
 type Candidate = {
+  picked?: boolean;
   description: string;
   kind: string;
   sourceId: string;
@@ -59,10 +61,12 @@ export function selectionPlan<T extends Candidate>(groups: T[], anchor: T, opts:
   const inScope = matches.filter((g) => !accounts || accounts.has(g.sourceId));
   const selected = inScope.filter((g) => g.rank <= target);
   const eligible = (g: T) => (opts.past ? g.count : 0) + (opts.automatic ? g.automatic : 0);
-  const count = selected.reduce((n, g) => n + eligible(g), 0);
+  const historical = selected.reduce((n, g) => n + eligible(g), 0);
+  const count = historical + (anchor.picked ? 1 : 0);
   return {
     valid:
       valid &&
+      (!anchor.picked || inScope.includes(anchor)) &&
       (!accounts ||
         (accounts.size > 0 && [...accounts].every((a) => inScope.some((g) => g.sourceId === a)))),
     matches,
@@ -70,6 +74,6 @@ export function selectionPlan<T extends Candidate>(groups: T[], anchor: T, opts:
     accounts,
     eligible,
     count,
-    protectedCount: inScope.reduce((n, g) => n + eligible(g), 0) - count,
+    protectedCount: inScope.reduce((n, g) => n + eligible(g), 0) - historical,
   };
 }

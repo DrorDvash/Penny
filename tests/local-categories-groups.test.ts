@@ -343,3 +343,46 @@ it("rejects a stale all-account preview and never grants a private account the s
   add(b);
   expect(categorizeWithStats(ws).sources.memory).toBe(1);
 });
+
+it("classifies a picked transaction once, keeps other manual decisions, supports past and future independently", () => {
+  for (const past of [false, true])
+    for (const remember of [false, true]) {
+      const { ws, db, a, b, add, category } = setup();
+      const selected = add(a),
+        same = add(a),
+        other = add(b),
+        manual = add(b);
+      const alt = merchantPreview(ws).categories.find((c) => c.name === "Restaurants")!.id;
+      db.prepare(
+        "UPDATE transactions SET category_id=?,category_source='user',category_origin='user' WHERE id IN (?,?)",
+      ).run(alt, selected, manual);
+      const view = merchantPreview(ws, selected);
+      const group = view.groups.find((g) => g.picked)!;
+      const opts = selection(ws, { version: view.version, transactionId: selected, past });
+      expect(() =>
+        applyMerchantGroup(ws, 1, group.revision, category, remember, {
+          ...opts,
+          transactionId: same,
+        }),
+      ).toThrow();
+      const result = applyMerchantGroup(ws, 1, group.revision, category, remember, opts);
+      expect(result.count).toBe(past ? 3 : 1);
+      const next = add(b);
+      categorizeWithStats(ws);
+      const read = (id: number) =>
+        (
+          db.prepare("SELECT category_id as c FROM transactions WHERE id=?").get(id) as {
+            c: number | null;
+          }
+        ).c;
+      expect([selected, same, other, manual, next].map(read)).toEqual([
+        category,
+        past ? category : null,
+        past ? category : null,
+        alt,
+        remember ? category : null,
+      ]);
+      undoMerchantGroup(ws, 1, result.token);
+      expect([selected, same, other, manual].map(read)).toEqual([alt, null, null, alt]);
+    }
+});

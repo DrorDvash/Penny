@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  merchantEntry,
+  undoFromTransaction,
+  type MerchantEntry,
+} from "@/components/rules/merchant-groups";
 import { intlLocale } from "@/i18n/locales";
 import { useId, useState, type ReactNode } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
@@ -32,6 +37,7 @@ import type { SortOrder, TransactionSortField } from "@/lib/transaction-sort";
 export type Kind = "expense" | "income" | "transfer";
 
 export interface TransactionsTableProps {
+  merchantReview?: boolean;
   transactions: TransactionWithCategory[];
   total: number;
   categories: Category[];
@@ -69,6 +75,7 @@ export interface TransactionsTableProps {
 export const PAGE_SIZE = 50;
 
 export function useTransactionsTable({
+  merchantReview = false,
   transactions,
   total,
   categories,
@@ -111,6 +118,7 @@ export function useTransactionsTable({
   const queryClient = useQueryClient();
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  const [entry, setEntry] = useState<MerchantEntry>();
   const [remember, setRemember] = useState(false);
   const [bulkCategory, setBulkCategory] = useState("");
   const [editing, setEditing] = useState(false);
@@ -133,6 +141,13 @@ export function useTransactionsTable({
   async function edit(input: Parameters<typeof editTransactions>[0]) {
     setEditing(true);
     try {
+      if (input.undo?.startsWith("merchant-")) {
+        await undoFromTransaction(input.undo);
+        setUndoToken(null);
+        await queryClient.invalidateQueries();
+        toast.success(t("changesSaved"));
+        return;
+      }
       const result = await editTransactions(input);
       setUndoToken(result.undoToken);
       setSelected([]);
@@ -205,7 +220,22 @@ export function useTransactionsTable({
   const handleCategoryChange = async (txnId: number, categoryId: number) => {
     setUpdatingId(txnId);
     try {
-      await edit({ ids: [txnId], categoryId, remember });
+      if (merchantReview) {
+        setEditing(true);
+        try {
+          const next = await merchantEntry(txnId, categoryId);
+          if (next) {
+            setEntry(next);
+            return;
+          }
+        } catch {
+          toast.error(t("saveFailed"));
+          return;
+        } finally {
+          setEditing(false);
+        }
+      }
+      await edit({ ids: [txnId], categoryId, remember: !merchantReview && remember });
     } catch {
       /* edit reports the error */
     } finally {
@@ -417,6 +447,24 @@ export function useTransactionsTable({
     totalPages,
     otherKinds,
     handleCategoryChange,
+    merchantReview,
+    inline: entry
+      ? {
+          entry,
+          close: () => setEntry(undefined),
+          saved: (token: string) => {
+            setEntry(undefined);
+            setUndoToken(token);
+            setSelected([]);
+            toast.success(t("changesSaved"));
+          },
+          failed: () => {
+            setEntry(undefined);
+            toast.error(t("saveFailed"));
+            void queryClient.invalidateQueries();
+          },
+        }
+      : undefined,
     handleKindChange,
     handleApprove,
     handleOwnerChange,

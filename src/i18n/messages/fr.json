@@ -2607,6 +2607,8 @@
     "upcomingLater": "À venir"
   },
   "rules": {
+    "groupAlso": "{count, plural, one {Inclure # autre opération sans catégorie} other {Inclure # autres opérations sans catégorie}}",
+    "groupOnly": "Cette opération uniquement",
     "groupLearned": "Catégories mémorisées pour les prochaines synchronisations",
     "groupForget": "Oublier",
     "groupForgot": "Choix oublié. Les catégories existantes sont conservées.",

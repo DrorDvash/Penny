@@ -34,10 +34,16 @@ export function TransactionsBulkBar({ table }: { table: TransactionsTableState }
   } = table;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-muted/50 p-3">
-      <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-        {t("rememberCategoryForFuture")}
-      </label>
+      {(!table.merchantReview || selected.length > 1) && (
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+          />
+          {t("rememberCategoryForFuture")}
+        </label>
+      )}
       {undoToken && (
         <Button
           variant="outline"
@@ -70,11 +76,13 @@ export function TransactionsBulkBar({ table }: { table: TransactionsTableState }
               editing || isFetching || !bulkCategories.some((c) => c.id === Number(bulkCategory))
             }
             onClick={() =>
-              void edit({
-                ids: selected,
-                categoryId: Number(bulkCategory),
-                remember,
-              }).catch(() => {})
+              table.merchantReview && selected.length === 1
+                ? void table.handleCategoryChange(selected[0], Number(bulkCategory))
+                : void edit({
+                    ids: selected,
+                    categoryId: Number(bulkCategory),
+                    remember,
+                  }).catch(() => {})
             }
           >
             {t("categorizeSelected")}
