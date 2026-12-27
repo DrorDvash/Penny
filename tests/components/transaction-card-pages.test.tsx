@@ -118,6 +118,11 @@ it("resets the page for a card, keeps the summary unfiltered and lets users clea
   const { requests, summaries } = mountTransactions({ unavailable: true });
   await user.click(await screen.findByRole("button", { name: "transactions.next" }));
   await waitFor(() => expect(requests.at(-1)?.get("offset")).toBe("50"));
+  expect(requests.at(-1)?.has("includeTotals")).toBe(false);
+  expect(requests.filter((r) => r.has("includeTotals"))).toHaveLength(1);
+  expect(await screen.findByRole("group", { name: "transactions.filterTotals" })).toHaveTextContent(
+    "7.75",
+  );
   await user.click(screen.getByRole("button", { name: "transactions.filters" }));
   const select = screen.getByRole("combobox", { name: "transactions.filterCard" });
   await user.selectOptions(select, "42");

@@ -39,6 +39,8 @@ interface BankAccount {
 }
 
 interface CardAccount {
+  ref: string;
+  number: string;
   account: string;
   provider: string;
   name: string;
@@ -75,21 +77,61 @@ function bankAccounts(workspaceId: number): BankAccount[] {
     .sort((a, b) => b.balance - a.balance || a.account.localeCompare(b.account));
 }
 
+function cardRef(number: string, provider: string, id: number | null, login: number | null) {
+  const base = id === null ? "legacy:" + provider + ":" + number : "card:" + id;
+  return login === null ? base : base + ":" + login;
+}
+
 /** Card accounts seen in transactions, with the provider that issued them. */
 function cardAccounts(workspaceId: number): CardAccount[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT account_number AS account, provider FROM transactions
-       WHERE workspace_id = ? GROUP BY account_number, provider ORDER BY provider, account_number`,
-    )
-    .all(workspaceId) as { account: string; provider: string }[];
-  return rows
-    .filter((r) => isCardProvider(r.provider))
-    .map((r) => ({
-      account: r.account,
-      provider: r.provider,
-      name: cardName(r.provider, r.account),
-    }));
+  const rows = (
+    getDb()
+      .prepare(
+        `SELECT t.account_number AS number,t.provider,t.account_id AS id,t.credential_id AS login,n.value AS nickname,b.label
+    FROM transactions t LEFT JOIN accounts a ON a.workspace_id=t.workspace_id AND a.id=t.account_id
+    LEFT JOIN bank_credentials b ON b.workspace_id=t.workspace_id AND b.id=t.credential_id
+    LEFT JOIN account_shares s ON s.workspace_id=t.workspace_id AND s.account_id=t.account_id
+    LEFT JOIN workspace_settings n ON n.workspace_id=t.workspace_id AND n.key='transaction_card_name:'||a.id
+    WHERE t.workspace_id=? AND t.deleted_at IS NULL
+     AND (t.credential_id IS NULL OR b.credential_visibility='shared')
+      AND coalesce(s.visibility,'shared')='shared'
+    GROUP BY t.account_number,t.provider,t.account_id,t.credential_id ORDER BY t.provider,t.account_number,t.account_id,t.credential_id`,
+      )
+      .all(workspaceId) as {
+      number: string;
+      provider: string;
+      id: number | null;
+      nickname: string | null;
+      login: number | null;
+      label: string | null;
+    }[]
+  ).filter((r) => isCardProvider(r.provider));
+  return rows.map(({ number, provider, id, nickname, login, label }) => {
+    const unique = rows.filter((r) => r.number === number).length === 1;
+    const ref = cardRef(number, provider, id, login);
+    return {
+      ref,
+      number,
+      provider,
+      account: unique ? number : ref,
+      name: [cardName(provider, number), nickname, unique ? null : label]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  });
+}
+
+// Preserve recurring-series keys for unique numbers. Disambiguate before
+// grouping completed, pending and installment rows into card bills.
+export function forecastCardKey(ws: number, cards = cardAccounts(ws)) {
+  const index = new Map(cards.map((c) => [c.ref, c.account]));
+  return (number: string, provider: string, id: number | null, login: number | null) => {
+    return index.get(cardRef(number, provider, id, login));
+  };
+}
+function savedBank(card: CardAccount, saved: Record<string, string>) {
+  if (Object.hasOwn(saved, card.ref)) return saved[card.ref];
+  if (card.account === card.number && Object.hasOwn(saved, card.number)) return saved[card.number];
 }
 
 /** User-chosen card→bank links, ignoring entries whose bank no longer exists. */
@@ -111,13 +153,11 @@ function savedMapping(workspaceId: number, banks: Set<string>): Record<string, s
 
 export function externallyPaidCards(ws: number) {
   const saved = savedMapping(ws, new Set());
-  const external = new Set(Object.keys(saved));
-  if (external.size) {
-    const cards = cardAccounts(ws);
-    for (const number of external)
-      if (cards.filter((c) => c.account === number).length !== 1) external.delete(number);
-  }
-  return external;
+  return new Set(
+    cardAccounts(ws)
+      .filter((c) => savedBank(c, saved) === EXTERNAL_BANK)
+      .map((c) => c.account),
+  );
 }
 
 export function saveCardBankMapping(
@@ -127,11 +167,13 @@ export function saveCardBankMapping(
 ): boolean {
   const banks = new Set(bankAccounts(workspaceId).map((b) => b.account));
   if (bank !== null && bank !== EXTERNAL_BANK && !banks.has(bank)) return false;
-  // Forecast data is keyed by account number. Never silently edit two issuers at once.
-  if (cardAccounts(workspaceId).filter((c) => c.account === card).length !== 1) return false;
+  const matches = cardAccounts(workspaceId).filter((c) => c.ref === card || c.number === card);
+  if (matches.length !== 1) return false;
+  const target = matches[0];
   const next = savedMapping(workspaceId, banks);
-  if (bank === null) delete next[card];
-  else next[card] = bank;
+  delete next[target.number];
+  if (bank === null) delete next[target.ref];
+  else next[target.ref] = bank;
   setWorkspaceSetting(workspaceId, MAPPING_KEY, JSON.stringify(next));
   return true;
 }
@@ -177,11 +219,7 @@ function cardBankLinks(
   }
 
   return cards.map((card) => {
-    const chosen =
-      Object.hasOwn(saved, card.account) &&
-      cards.filter((c) => c.account === card.account).length === 1
-        ? saved[card.account]
-        : undefined;
+    const chosen = savedBank(card, saved);
     if (chosen) return { card: card.account, cardName: card.name, bank: chosen, inferred: false };
     const perBank = counts.get(card.account) ?? new Map<string, number>();
     const [best] = [...perBank.entries()].sort((a, b) => b[1] - a[1]);
@@ -283,8 +321,14 @@ export function buildAccountsForecast(
   if (!banks.length) return null;
 
   const billingDay = Number(process.env.CARD_BILLING_DAY) || 10;
-  const insights = loadInsights(workspaceId, today, billingDay);
   const cards = cardAccounts(workspaceId);
+  const insights = loadInsights(
+    workspaceId,
+    today,
+    billingDay,
+    [],
+    forecastCardKey(workspaceId, cards),
+  );
   const primary = banks[0] ?? null;
   const links = cardBankLinks(workspaceId, banks, cards, primary);
   const bankOf = new Map(links.map((l) => [l.card, l.bank]));

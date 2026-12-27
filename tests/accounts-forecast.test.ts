@@ -135,3 +135,71 @@ it("keeps external card purchases without charging a connected bank or silently 
   expect(forecast.saveCardBankMapping(workspace, "outside", null)).toBe(true);
   expect(bills().events.some((e) => e.card === "outside")).toBe(true);
 });
+
+it("keeps identical digits independent as a second issuer is added", async () => {
+  const { EXTERNAL_BANK } = await import("@/lib/balance-forecast");
+  const { computeCashAhead } = await import("@/server/insights/cash-ahead");
+  function charge(provider: string, date: string, amount: number) {
+    const id = Number(
+      db
+        .prepare(
+          "INSERT INTO accounts(workspace_id,provider,kind,number,label) VALUES(?,?,'card','4455','Test')",
+        )
+        .run(workspace, provider).lastInsertRowid,
+    );
+    addCard("4455", provider, date, amount);
+    db.prepare(
+      "UPDATE transactions SET account_id=? WHERE workspace_id=? AND account_number='4455' AND provider=?",
+    ).run(id, workspace, provider);
+    return "card:" + id;
+  }
+  const first = charge("max", "2026-01-15", -120);
+  expect(forecast.saveCardBankMapping(workspace, "4455", EXTERNAL_BANK)).toBe(true);
+  const second = charge("isracard", "2026-01-16", -230);
+  expect(forecast.saveCardBankMapping(workspace, "4455", "1001")).toBe(false);
+  expect(forecast.saveCardBankMapping(workspace, second, "1001")).toBe(true);
+  const payload = forecast.buildAccountsForecast(workspace, "2026-01-15", 30)!;
+  expect(payload.cardBanks.find((l) => l.card === first)).toMatchObject({
+    bank: EXTERNAL_BANK,
+    inferred: false,
+  });
+  expect(payload.cardBanks.find((l) => l.card === second)).toMatchObject({
+    bank: "1001",
+    inferred: false,
+  });
+  expect(payload.events.some((e) => e.card === first)).toBe(false);
+  expect(payload.events.some((e) => e.card === second)).toBe(true);
+  const before = computeCashAhead(workspace, "2026-01-15").billsDue;
+  expect(forecast.saveCardBankMapping(workspace, first, null)).toBe(true);
+  expect(computeCashAhead(workspace, "2026-01-15").billsDue - before).toBe(120);
+});
+
+it("distinguishes two shared logins when even the issuer and account id are equal", async () => {
+  const { EXTERNAL_BANK } = await import("@/lib/balance-forecast");
+  const account = db
+    .prepare(
+      "INSERT INTO accounts(workspace_id,provider,kind,number,label) VALUES(?,'max','card','5678','Synthetic')",
+    )
+    .run(workspace).lastInsertRowid;
+  function add(label: string, date: string) {
+    const login = db
+      .prepare(
+        "INSERT INTO bank_credentials(workspace_id,provider,label,credentials_encrypted,iv,auth_tag) VALUES (?,'max',?,x'00',x'00',x'00')",
+      )
+      .run(workspace, label).lastInsertRowid;
+    addCard("5678", "max", date, -100);
+    db.prepare(
+      "UPDATE transactions SET account_id=?,credential_id=? WHERE workspace_id=? AND account_number='5678' AND date=?",
+    ).run(account, login, workspace, date);
+  }
+  add("First fixture", "2026-01-15");
+  add("Second fixture", "2026-01-16");
+  const bills = () => forecast.buildAccountsForecast(workspace, "2026-01-15", 30)!;
+  const links = bills().cardBanks.filter((l) => l.cardName.includes("5678"));
+  expect(links).toHaveLength(2);
+  expect(links[0].cardName).not.toBe(links[1].cardName);
+  expect(forecast.saveCardBankMapping(workspace, links[0].card, EXTERNAL_BANK)).toBe(true);
+  const events = bills().events;
+  expect(events.some((e) => e.card === links[0].card)).toBe(false);
+  expect(events.some((e) => e.card === links[1].card)).toBe(true);
+});

@@ -13,7 +13,7 @@ describe("transactions on a phone (I22)", () => {
 
   it("shows compact filtered totals, hides the count and keeps the day headers", () => {
     const totals = readFileSync("src/components/transactions/charge-totals.tsx", "utf8");
-    expect(page).toContain("<ChargeTotals totals={transactionsQuery.data.totals}");
+    expect(page).toContain("<ChargeTotals totals={firstPage.data.totals}");
     expect(totals).toContain('t("sumNet")');
     expect(totals).toContain("text-xs sm:text-sm");
     expect(totals).toContain("flex-wrap");

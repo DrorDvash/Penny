@@ -211,46 +211,27 @@ export function TransactionsPage() {
     queryKey: ["transactions", "review-count", reviewScope],
     queryFn: () => getReviewInbox(reviewScope, 0, 1),
   });
-  const transactionsQuery = useQuery({
-    queryKey: [
-      "transactions",
-      currency,
-      from,
-      to,
-      search,
-      expandedCategoryIds,
-      accountFilter,
-      cardId,
-      page,
-      kind,
-      sortField,
-      sortOrder,
-      tagFilter,
-      ownerFilter,
-      hiddenOnly,
-    ],
-    queryFn: () =>
-      getTransactions({
-        tag: tagFilter ?? undefined,
-        from: from || undefined,
-        to: to || undefined,
-        currency: currency || undefined,
-        search: search || undefined,
-        categoryIds: expandedCategoryIds,
-        includeCards: "1",
-        includeTotals: "1",
-        cardId,
-        credentialIds: accountFilter.length > 0 ? accountFilter : undefined,
-        limit: 50,
-        offset: page * 50,
-        kind,
-        sort: sortField,
-        order: sortOrder,
-        owner: ownerFilter || undefined,
-        hidden: hiddenOnly ? "1" : undefined,
-      }),
+  const listParams = {
+    ...reviewScope,
+    hidden: hiddenOnly ? ("1" as const) : undefined,
+    sort: sortField,
+    order: sortOrder,
+    includeCards: "1" as const,
+    limit: 50,
+  };
+  // Keep the first page subscribed so a write invalidates the totals even on page two.
+  const firstPage = useQuery({
+    queryKey: ["transactions", listParams, 0],
+    queryFn: () => getTransactions({ ...listParams, offset: 0, includeTotals: "1" }),
     placeholderData: keepPreviousData,
   });
+  const otherPage = useQuery({
+    queryKey: ["transactions", "page", listParams, page],
+    enabled: page > 0,
+    queryFn: () => getTransactions({ ...listParams, offset: page * 50 }),
+    placeholderData: keepPreviousData,
+  });
+  const transactionsQuery = page === 0 ? firstPage : otherPage;
 
   const summaryQuery = useQuery({
     queryKey: ["transactions-summary", from, to],
@@ -413,9 +394,8 @@ export function TransactionsPage() {
           {view === "all" &&
             !kidFilter &&
             !transactionsQuery.isPlaceholderData &&
-            transactionsQuery.data?.totals && (
-              <ChargeTotals totals={transactionsQuery.data.totals} />
-            )}
+            !firstPage.isPlaceholderData &&
+            firstPage.data?.totals && <ChargeTotals totals={firstPage.data.totals} />}
         </div>
         {view === "review" ? (
           <ReviewInbox key={JSON.stringify(reviewScope)} scope={reviewScope} />
