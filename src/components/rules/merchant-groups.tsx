@@ -86,6 +86,7 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
     inline
       ? {
           ...defaults,
+          past: false,
           transactionId: inline.entry.transactionId,
           version: inline.entry.preview.version,
           sources: [inline.entry.anchor.sourceId],
