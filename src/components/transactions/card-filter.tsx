@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
+import { cardDisplayName } from "@/lib/card-display";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -40,8 +41,7 @@ export function CardFilter({
     [
       translateProviderName(card.provider, card.provider, banks),
       card.last4 ? `\u2066${card.last4}\u2069` : `#${card.id}`,
-      card.currency,
-      card.nickname,
+      cardDisplayName(card),
     ]
       .filter(Boolean)
       .join(" · ");

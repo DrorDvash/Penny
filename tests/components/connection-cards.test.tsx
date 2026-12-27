@@ -17,7 +17,7 @@ it("groups cards by login, shows the impact and waits for explicit confirmation"
     last4: "0123",
     currency: "ILS",
     provider: "max",
-    nickname: "Sample",
+    nickname: "0123 · Sample",
     ownerName: "Test",
     mode: "active",
     affected: 3,
@@ -36,7 +36,7 @@ it("groups cards by login, shows the impact and waits for explicit confirmation"
   await user.click(screen.getByText("transactions.manageCards"));
   expect(await screen.findByText("Login A")).toBeVisible();
   expect(screen.queryByText("Login B")).toBeNull();
-  const picker = screen.getByRole("combobox", { name: /Sample.*0123.*Test/ });
+  const picker = screen.getByRole("combobox", { name: "0123 · Sample" });
   await user.selectOptions(picker, "paused");
   expect(screen.getByText("transactions.pausedHint")).toBeVisible();
   await user.click(screen.getByText("common.cancel"));

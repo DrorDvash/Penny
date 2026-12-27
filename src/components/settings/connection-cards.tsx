@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { cardDisplayName } from "@/lib/card-display";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -79,7 +80,7 @@ function CardRow({ card }: { card: Card }) {
       void client.invalidateQueries({ queryKey: ["connection-cards"] });
     },
   });
-  const label = [card.nickname, card.last4 ?? "#" + id, card.currency, card.ownerName]
+  const label = [card.last4 ?? "#" + id, cardDisplayName(card) || card.ownerName]
     .filter(Boolean)
     .join(" · ");
   const impact = mode === "paused" || card.hidden === (mode === "excluded") ? 0 : card.affected;
