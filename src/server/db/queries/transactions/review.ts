@@ -16,7 +16,11 @@ interface CategoryInput {
 
 import { rowCurrency as categoryCurrency } from "@/lib/transaction-period";
 
-export function getTransactionsForCategorization(workspaceId: number, ids: number[]) {
+export function getTransactionsForCategorization(
+  workspaceId: number,
+  ids: number[],
+  trusted?: ReadonlyMap<number, unknown>,
+) {
   if (ids.length === 0) return [];
   const rows = getDb()
     .prepare(
@@ -30,7 +34,8 @@ export function getTransactionsForCategorization(workspaceId: number, ids: numbe
   return rows
     .filter(
       (r) =>
-        !builtInGeneric(r.description) && (!generic.length || !isGeneric(r.description, generic)),
+        (trusted?.has(r.id) || !builtInGeneric(r.description)) &&
+        (!generic.length || !isGeneric(r.description, generic)),
     )
     .map((row) => ({ ...row, currency: categoryCurrency(row) }));
 }
@@ -115,7 +120,7 @@ export function rejectTransactionSuggestion(workspaceId: number, id: number): bo
     getDb()
       .prepare(
         `UPDATE transactions
-         SET category_id = NULL, category_source = NULL, category_origin = 'none',
+         SET category_id = NULL, category_source = 'user', category_origin = 'none',
              category_confidence = NULL, needs_review = 0, updated_at = datetime('now')
          WHERE workspace_id = ? AND id = ? AND needs_review = 1`,
       )

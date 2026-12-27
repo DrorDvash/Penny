@@ -81,7 +81,7 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
   const [limit, setLimit] = useState(15);
   const [selected, select] = useState<Group | undefined>(inline?.entry.anchor);
   const [category, setCategory] = useState(inline ? String(inline.entry.categoryId) : "");
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(!inline?.entry.anchor.sensitive);
   const [choice, change] = useState<Selection>(
     inline
       ? {
@@ -118,6 +118,7 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
     })
     .filter(({ group, total }) => group && (total || showAll))
     .sort((a, b) => b.total - a.total);
+  const singleOnly = selected?.sensitive && !choice.matchMemo && !choice.matchAmount;
   const plan = selected && selectionPlan(all, selected, choice);
   const accounts = [...new Map(plan?.matches.map((g) => [g.sourceId, g.label])).entries()];
   const variants = selected ? (grouped.get(selected.kind + selected.identity) ?? []) : [];
@@ -135,7 +136,7 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
   function choose(group?: Group) {
     select(group);
     setCategory("");
-    setRemember(true);
+    setRemember(!group?.sensitive);
     setDuplicate(false);
     change({ ...defaults, version: data?.version ?? "", sources: group ? [group.sourceId] : [] });
   }
@@ -244,7 +245,35 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
               ))}
           </select>
 
-          {inline && pastCount > 0 && (
+          {inline && (
+            <>
+              {singleOnly && <p className="text-sm">{t("bankChoice")}</p>}
+              {(["matchMemo", "matchAmount"] as const).map((field) => {
+                const key = field === "matchMemo" ? "sameMemo" : "sameAmount";
+                if (!selected[key]) return null;
+                return (
+                  <label key={field} className="flex min-h-11 cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-5 shrink-0"
+                      checked={choice[field] ?? false}
+                      onChange={(e) => {
+                        const next = { ...choice, [field]: e.target.checked };
+                        if (selected.sensitive && !next.matchMemo && !next.matchAmount) {
+                          setRemember(false);
+                          next.past = false;
+                          next.automatic = false;
+                        }
+                        edit(next);
+                      }}
+                    />
+                    {t(key)}
+                  </label>
+                );
+              })}
+            </>
+          )}
+          {inline && !singleOnly && pastCount > 0 && (
             <label className="flex min-h-11 cursor-pointer items-center gap-2">
               <input
                 className="size-5 shrink-0"
@@ -259,6 +288,7 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
             <input
               type="checkbox"
               className="size-5 shrink-0"
+              disabled={!!singleOnly}
               checked={remember}
               onChange={(e) => {
                 setRemember(e.target.checked);
@@ -438,7 +468,14 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
           <Button
             className="mt-1 w-full"
             aria-live="polite"
-            disabled={busy || !target || !plan.valid || (!plan.count && !remember) || duplicate}
+            disabled={
+              busy ||
+              (singleOnly && (choice.automatic || choice.past || remember)) ||
+              !target ||
+              !plan.valid ||
+              (!plan.count && !remember) ||
+              duplicate
+            }
             onClick={() => refresh("apply")}
           >
             {plan.count || !remember ? t("groupApply", { count: plan.count }) : t("groupSave")}
@@ -514,8 +551,10 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2"
               >
                 <div className="min-w-0 break-all">
-                  <bdi>{g.description}</bdi> · <bdi>{g.label ?? t("groupAll")}</bdi> ·{" "}
-                  {t(modes[g.mode])} · {t(g.kind)} ·{" "}
+                  <bdi>{g.description || t("unmatchedRule")}</bdi>{" "}
+                  {g.description && <bdi> · {g.label ?? t("groupAll")}</bdi>}
+                  {g.matchMemo && " · " + t("sameMemo")}
+                  {g.matchAmount && " · " + t("sameAmount")} · {t(modes[g.mode])} · {t(g.kind)} ·{" "}
                   {translateCategoryName(
                     data.categories.find((c) => c.id === g.category)?.name ?? "",
                     cat,

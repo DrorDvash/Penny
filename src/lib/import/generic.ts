@@ -1,3 +1,4 @@
+import { bankNarrative } from "../merchant-selection";
 import { dictionaryCategoryKey } from "@/lib/merchant-dictionary";
 import {
   feeCategoryKey,
@@ -94,6 +95,8 @@ function hasSpecificMatch(description: string): boolean {
 export function isGeneric(description: string, userPatterns: readonly string[] = []): boolean {
   const text = normalizeGenericText(description);
   if (!text) return true;
+  if (bankNarrative(description) && dictionaryCategoryKey(text, "income") === "refunds")
+    return true;
   if (hasSpecificMatch(description)) return false;
   if (BUILTIN_MATCHERS.some((re) => re.test(text))) return true;
   return userPatterns.some((pattern) => {

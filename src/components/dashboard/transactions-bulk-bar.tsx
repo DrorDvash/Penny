@@ -1,5 +1,6 @@
 "use client";
 
+import { bankNarrative } from "@/lib/merchant-selection";
 import { ChargeTotals } from "../transactions/charge-totals";
 import { transactionTotals } from "@/lib/transaction-totals";
 import { Button } from "@/components/ui/button";
@@ -40,9 +41,10 @@ export function TransactionsBulkBar({
     setSelected,
     isFetching,
   } = table;
+  const safeMemory = !table.selectedRows.some((r) => bankNarrative(r.description));
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-muted/50 p-3">
-      {(!table.merchantReview || selected.length > 1) && (
+      {safeMemory && (!table.merchantReview || selected.length > 1) && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -90,7 +92,7 @@ export function TransactionsBulkBar({
                 : void edit({
                     ids: selected,
                     categoryId: Number(bulkCategory),
-                    remember,
+                    remember: safeMemory && remember,
                   }).catch(() => {})
             }
           >

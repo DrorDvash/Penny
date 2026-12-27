@@ -38,9 +38,9 @@ export function categorizeWithStats(workspaceId: number) {
         key: category.key,
       }),
     );
-    const txns = getTransactionsForCategorization(workspaceId, ids);
-    sources.generic += ids.length - txns.length;
     const scoped = scopedMatches(workspaceId, ids);
+    const txns = getTransactionsForCategorization(workspaceId, ids, scoped);
+    sources.generic += ids.length - txns.length;
     const memory = lookupMerchantCategoriesBulk(
       workspaceId,
       txns.map((t) => t.description),
@@ -78,6 +78,7 @@ export function categorizeWithStats(workspaceId: number) {
           description: t.description,
           kind,
           refund: false,
+          scopedMemory: scoped.has(t.id),
           memory: remembered && remembered.kind === kind ? remembered : null,
         },
         { categories, memoryCategories },

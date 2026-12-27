@@ -2,6 +2,8 @@
 export type MatchMode = "merchant" | "exact" | "contains";
 export type Selection = {
   transactionId?: number;
+  matchMemo?: boolean;
+  matchAmount?: boolean;
   version: string;
   scope: "all" | "selected" | "current";
   sources: string[];
@@ -11,6 +13,14 @@ export type Selection = {
   automatic: boolean;
 };
 
+export function specificity(opts: Pick<Selection, "matchMemo" | "matchAmount">) {
+  return (opts.matchMemo ? 240 : 0) + (opts.matchAmount ? 160 : 0);
+}
+export function bankNarrative(value: string) {
+  return /^(?:זיכוי|העברה|העברת כספים|הפקדה|הע'|bank transfer|incoming transfer|credit transfer|wire transfer)(?:$|[\s.:–-])/iu.test(
+    literal(value),
+  );
+}
 export function literal(s: string) {
   return s
     .normalize("NFC")
@@ -28,6 +38,9 @@ export function priority(local: boolean, mode: MatchMode, text = "") {
 
 type Candidate = {
   picked?: boolean;
+  sameMemo?: boolean;
+  sameAmount?: boolean;
+  sensitive?: boolean;
   description: string;
   kind: string;
   sourceId: string;
@@ -39,6 +52,9 @@ type Candidate = {
 
 export function selectionPlan<T extends Candidate>(groups: T[], anchor: T, opts: Selection) {
   const text = literal(opts.text);
+  const qualifiersValid =
+    (!opts.matchMemo || (anchor.picked && anchor.sameMemo)) &&
+    (!opts.matchAmount || (anchor.picked && anchor.sameAmount));
   const valid =
     opts.mode !== "contains" ||
     (text.length <= 120 &&
@@ -51,13 +67,16 @@ export function selectionPlan<T extends Candidate>(groups: T[], anchor: T, opts:
   const matches = groups.filter(
     (g) =>
       g.kind === anchor.kind &&
+      (!g.sensitive || g.picked || opts.matchMemo || opts.matchAmount) &&
+      (!opts.matchMemo || g.sameMemo) &&
+      (!opts.matchAmount || g.sameAmount) &&
       (opts.mode === "exact"
         ? g.description === anchor.description
         : opts.mode === "merchant"
           ? g.identity === anchor.identity
           : valid && literal(g.description).includes(text)),
   );
-  const target = priority(accounts !== null, opts.mode, text);
+  const target = priority(accounts !== null, opts.mode, text) + specificity(opts);
   const inScope = matches.filter((g) => !accounts || accounts.has(g.sourceId));
   const selected = inScope.filter((g) => g.rank <= target);
   const eligible = (g: T) => (opts.past ? g.count : 0) + (opts.automatic ? g.automatic : 0);
@@ -65,6 +84,7 @@ export function selectionPlan<T extends Candidate>(groups: T[], anchor: T, opts:
   const count = historical + (anchor.picked ? 1 : 0);
   return {
     valid:
+      !!qualifiersValid &&
       valid &&
       (!anchor.picked || inScope.includes(anchor)) &&
       (!accounts ||

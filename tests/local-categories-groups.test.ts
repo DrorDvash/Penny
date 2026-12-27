@@ -386,3 +386,107 @@ it("classifies a picked transaction once, keeps other manual decisions, supports
       expect([selected, same, other, manual].map(read)).toEqual([alt, null, null, alt]);
     }
 });
+
+it("matches a bank credit only with explicitly selected memo and signed charge in the same currency", () => {
+  const { a, ws, db, add } = setup();
+  function credit(memo: string, amount = 10, unit = "ILS") {
+    const id = add(a, "זיכוי מבנק לדוגמה", "income");
+    db.prepare("UPDATE transactions SET memo=?,charged_amount=?,charged_currency=? WHERE id=?").run(
+      memo,
+      amount,
+      unit,
+      id,
+    );
+    return id;
+  }
+  const first = credit("Synthetic tenant"),
+    same = credit("Synthetic tenant"),
+    different = credit("Synthetic sender");
+  const v = merchantPreview(ws, first);
+  const g = [...v.groups, ...v.others].find((g) => g.picked)!;
+  const cat = v.categories.find((c) => c.name === "Rental Income")!.id;
+  const opts = selection(ws, { transactionId: first, version: v.version });
+  expect(() => applyMerchantGroup(ws, 1, g.revision, cat, true, opts)).toThrow();
+  const result = applyMerchantGroup(ws, 1, g.revision, cat, true, {
+    ...opts,
+    matchMemo: true,
+    matchAmount: true,
+  });
+  expect(result.count).toBe(2);
+  const later = credit("Synthetic tenant", 10, "₪"),
+    wrong = credit("Synthetic tenant", 10.01),
+    fx = credit("Synthetic tenant", 10, "USD"),
+    missing = credit("");
+  categorizeWithStats(ws);
+  const read = (id: number) =>
+    (
+      db.prepare("SELECT category_id AS c FROM transactions WHERE id=?").get(id) as {
+        c: number | null;
+      }
+    ).c;
+  expect([first, same, different, later, wrong, fx, missing].map(read)).toEqual([
+    cat,
+    cat,
+    null,
+    cat,
+    null,
+    null,
+    null,
+  ]);
+  expect(JSON.stringify(merchantPreview(ws))).not.toContain("Synthetic tenant");
+  expect(merchantPreview(ws).learned).toHaveLength(1);
+});
+
+it("keeps a bulk rule manageable after renaming its last matching row", async () => {
+  const { a, b, ws, db, add, category } = setup();
+  const { editTransactions } = await import("@/server/db/queries/transaction-edits");
+  const x = add(a),
+    y = add(b);
+  editTransactions(db, ws, { ids: [x, y], categoryId: category, remember: true });
+  expect(merchantPreview(ws).learned).toHaveLength(1);
+  db.prepare("UPDATE transactions SET description='Changed shop' WHERE workspace_id=?").run(ws);
+  const list = merchantPreview(ws).learned;
+  expect(list).toHaveLength(1);
+  forgetGroup(ws, list[0].revision);
+  add(a);
+  expect(categorizeWithStats(ws).done).toBe(0);
+});
+
+it("clears review after manual group assignment and restores it on undo", async () => {
+  const { a, ws, add, category } = setup();
+  const { queryTransactions } = await import("@/server/db/queries/transactions");
+  add(a);
+  const result = applyMerchantGroup(ws, 1, merchantPreview(ws).groups[0].revision, category, false);
+  expect(queryTransactions(ws, { needsReview: true }).total).toBe(0);
+  undoMerchantGroup(ws, 1, result.token);
+  expect(queryTransactions(ws, { needsReview: true }).total).toBe(1);
+});
+
+it("keeps earlier rows untouched and never duplicates saved future choices in bulk", async () => {
+  const { a, ws, db, add, category } = setup();
+  const { editTransactions } = await import("@/server/db/queries/transaction-edits");
+  const prior = add(a),
+    x = add(a),
+    y = add(a);
+  for (const id of [x, y])
+    editTransactions(db, ws, { ids: [id], categoryId: category, remember: true });
+  add(a);
+  expect(categorizeWithStats(ws).sources.memory).toBe(1);
+  expect(db.prepare("select category_id from transactions where id=?").get(prior)).toEqual({
+    category_id: null,
+  });
+  expect(
+    db.prepare("select count(*) n from merchant_categories where workspace_id=?").get(ws),
+  ).toEqual({ n: 1 });
+});
+
+it("allows removing an older manual mapping for a visible merchant", async () => {
+  const { a, ws, add, category } = setup();
+  const { recordMerchantCategory } = await import("@/server/lib/merchant-memory");
+  add(a, "Example shop");
+  recordMerchantCategory(ws, "Example shop", category, "expense", "user");
+  const list = merchantPreview(ws).learned;
+  expect(list).toHaveLength(1);
+  forgetGroup(ws, list[0].revision);
+  expect(merchantPreview(ws).learned).toHaveLength(0);
+});

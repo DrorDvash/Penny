@@ -131,10 +131,13 @@ export function ReviewInbox({ scope = {} }: { scope?: ReviewScope } = {}) {
   };
 
   const reject = async (row: TransactionWithCategory) => {
-    hide([row.id], true);
-    focusRow(current);
+    if (!row.needsReview || row.categoryId == null) {
+      focusPicker(row.id);
+      return;
+    }
     try {
       await rejectTransactionCategory(row.id);
+      focusPicker(row.id);
       refresh();
       toast(t("rejected"));
     } catch {
@@ -387,7 +390,11 @@ export function ReviewInbox({ scope = {} }: { scope?: ReviewScope } = {}) {
               >
                 <Check className="size-4" aria-hidden />
               </IconButton>
-              <IconButton label={t("reject")} onClick={() => void reject(r)}>
+              <IconButton
+                label={t("reject")}
+                disabled={!r.needsReview || r.categoryId == null}
+                onClick={() => void reject(r)}
+              >
                 <X className="size-4" aria-hidden />
               </IconButton>
             </li>

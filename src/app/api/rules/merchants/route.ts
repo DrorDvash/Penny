@@ -20,6 +20,8 @@ const command = z.union([
       remember: z.boolean(),
       selection: z
         .object({
+          matchMemo: z.boolean().optional(),
+          matchAmount: z.boolean().optional(),
           transactionId: z.number().int().positive().safe().optional(),
           version: z.string().regex(/^[a-f0-9]{64}$/),
           mode: z.enum(["merchant", "exact", "contains"]),

@@ -1,12 +1,13 @@
 import "server-only";
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { normalizeMerchant } from "@/lib/merchant-normalize";
+import { bulkRuleKey } from "./merchant-groups";
 
 type Row = {
   id: number;
   category_id: number | null;
   category_source: string | null;
+  category_origin: string | null;
   needs_review: number;
   charged_amount: number;
   kind: string;
@@ -51,7 +52,7 @@ export function editTransactions(
   const row = (id: number) =>
     db
       .prepare(
-        "SELECT id,category_id,category_source,needs_review,charged_amount,kind,status,description FROM transactions WHERE workspace_id=? AND id=?",
+        "SELECT id,category_id,category_source,category_origin,needs_review,charged_amount,kind,status,description FROM transactions WHERE workspace_id=? AND id=?",
       )
       .get(ws, id) as Row | undefined;
   const parts = (id: number) =>
@@ -76,8 +77,15 @@ export function editTransactions(
   });
   const restoreRow = (s: Snapshot["rows"][number]) => {
     db.prepare(
-      "UPDATE transactions SET category_id=?,category_source=?,needs_review=?,updated_at=datetime('now') WHERE workspace_id=? AND id=?",
-    ).run(s.row.category_id, s.row.category_source, s.row.needs_review, ws, s.row.id);
+      "UPDATE transactions SET category_id=?,category_source=?,category_origin=?,needs_review=?,updated_at=datetime('now') WHERE workspace_id=? AND id=?",
+    ).run(
+      s.row.category_id,
+      s.row.category_source,
+      s.row.category_origin,
+      s.row.needs_review,
+      ws,
+      s.row.id,
+    );
     db.prepare("DELETE FROM transaction_allocations WHERE transaction_id=?").run(s.row.id);
     for (const p of s.parts)
       db.prepare("INSERT INTO transaction_allocations VALUES (?,?,?,?)").run(
@@ -186,10 +194,31 @@ export function editTransactions(
     } else {
       for (const r of rows) validateCategory(input.categoryId, r.kind);
     }
-    const keys =
-      input.remember === true && allocations === null
-        ? [...new Set(rows.map((r) => normalizeMerchant(r.description)).filter(Boolean))]
-        : [];
+    const pending = new Map<string, string>();
+    if (input.remember === true && allocations === null) {
+      const cutoff = (
+        db.prepare("SELECT max(id) AS id FROM transactions WHERE workspace_id=?").get(ws) as {
+          id: number;
+        }
+      ).id;
+      const shared = db.prepare(`SELECT 1 FROM transactions t
+        LEFT JOIN account_shares s ON s.workspace_id=t.workspace_id AND s.account_id=t.account_id
+        LEFT JOIN bank_credentials b ON b.workspace_id=t.workspace_id AND b.id=t.credential_id
+        WHERE t.workspace_id=? AND t.id=? AND (s.id IS NULL OR s.visibility='shared')
+        AND (t.credential_id IS NULL OR b.credential_visibility='shared')`);
+      const existing = db.prepare(
+        "SELECT category_id FROM merchant_categories WHERE workspace_id=? AND (merchant_key=? OR substr(merchant_key,1,length(?)+1)=?||'@')",
+      );
+      for (const r of rows) {
+        const base = bulkRuleKey(r.kind, r.description);
+        if (!base || !shared.get(ws, r.id)) continue;
+        const prior = existing.get(ws, base, base, base) as { category_id: number } | undefined;
+        if (prior && prior.category_id !== input.categoryId)
+          throw new EditError("Conflicting saved choice", 409);
+        if (!prior) pending.set(base + "@" + cutoff, r.kind);
+      }
+    }
+    const keys = [...pending.keys()];
     const before = snapshot(ids, keys);
     for (const r of rows) {
       db.prepare("DELETE FROM transaction_allocations WHERE transaction_id=?").run(r.id);
@@ -206,14 +235,11 @@ export function editTransactions(
         db.prepare(
           "UPDATE transactions SET category_id=?,category_source='user',category_origin='user',needs_review=0,updated_at=datetime('now') WHERE workspace_id=? AND id=?",
         ).run(input.categoryId as number, ws, r.id);
-      if (keys.length) {
-        const key = normalizeMerchant(r.description);
-        if (key)
-          db.prepare(
-            "INSERT INTO merchant_categories (workspace_id,merchant_key,category_id,kind,source,hit_count) VALUES (?,?,?,?,'user',0) ON CONFLICT(workspace_id,merchant_key) DO UPDATE SET category_id=excluded.category_id,kind=excluded.kind,source='user',updated_at=datetime('now')",
-          ).run(ws, key, input.categoryId as number, r.kind);
-      }
     }
+    for (const [key, kind] of pending)
+      db.prepare(
+        "INSERT INTO merchant_categories(workspace_id,merchant_key,category_id,kind,source) VALUES(?,?,?,?,'user')",
+      ).run(ws, key, input.categoryId as number, kind);
     const token = randomUUID();
     db.prepare(
       "INSERT INTO transaction_edit_history (token,workspace_id,before_json,after_json) VALUES (?,?,?,?)",

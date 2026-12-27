@@ -142,3 +142,54 @@ it("can learn from a transaction without recategorizing older purchases", async 
   });
   expect(saved).toHaveBeenCalledWith("saved");
 });
+
+it("does not offer broad credit memory and submits explicit amount and memo conditions", async () => {
+  const user = userEvent.setup();
+  const load = vi
+    .mocked(fetchJSON)
+    .mockReset()
+    .mockResolvedValueOnce({
+      version: "r",
+      others: [],
+      learned: [],
+      categories: [{ id: 2, name: "Rent", kind: "income" }],
+      groups: [
+        {
+          picked: true,
+          sensitive: true,
+          sameMemo: true,
+          sameAmount: true,
+          description: "Credit transfer",
+          kind: "income",
+          revision: "g",
+          sourceId: "a",
+          identity: "m",
+          rank: 0,
+          label: "Sample",
+          count: 0,
+          automatic: 0,
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ token: "saved", count: 1 });
+  const entry = await merchantEntry(42, 2);
+  renderWithQuery(
+    <GroupList inline={{ entry: entry!, saved: vi.fn(), close: vi.fn(), failed: vi.fn() }} />,
+  );
+  const remember = screen.getByLabelText("rules.groupRemember");
+  expect(remember).not.toBeChecked();
+  expect(remember).toBeDisabled();
+  await user.click(screen.getByLabelText("rules.sameMemo"));
+  await user.click(screen.getByLabelText("rules.sameAmount"));
+  await user.click(remember);
+  await user.click(screen.getByText("rules.groupApply"));
+  expect(load).toHaveBeenLastCalledWith(
+    "/api/rules/merchants",
+    expect.objectContaining({
+      body: expect.objectContaining({
+        remember: true,
+        selection: expect.objectContaining({ matchAmount: true, matchMemo: true }),
+      }),
+    }),
+  );
+});

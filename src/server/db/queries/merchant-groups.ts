@@ -4,8 +4,11 @@ import { isGeneric } from "@/lib/import/generic";
 import { getDb } from "@/server/db";
 import { ApiError } from "@/server/lib/api-error";
 import { isGeneric as customGeneric, listGenericPatterns } from "@/server/lib/generic-descriptions";
+import { lookupMerchantCategoriesBulk } from "@/server/lib/merchant-memory";
 import { normalizeMerchant } from "@/lib/merchant-normalize";
 import {
+  bankNarrative,
+  specificity,
   literal,
   priority,
   selectionPlan,
@@ -14,6 +17,8 @@ import {
 } from "@/lib/merchant-selection";
 import { getAllCategories } from "./categories";
 
+import { rowCurrency } from "@/lib/transaction-period";
+import { parseMoneyToMinor } from "@/lib/money-contract";
 type Kind = "income" | "expense";
 type Row = {
   id: number;
@@ -26,6 +31,10 @@ type Row = {
   date: string;
   revision: string;
   review: number;
+  memo: string | null;
+  chargedCurrency: string | null;
+  originalCurrency: string | null;
+  chargedAmount: number;
   category: number | null;
   source: string | null;
   origin: string;
@@ -60,7 +69,7 @@ function rows(ws: number, ids?: number[], undo = false): Row[] {
    SELECT t.id,t.account_id AS account,t.credential_id AS credential,t.provider,
      coalesce(nullif(n.value,''),nullif(b.label,''),t.provider) ||
        CASE WHEN length(a.number)>=4 THEN ' · ' || substr(a.number,-4) ELSE '' END AS label,
-     t.description,t.kind,t.date,t.updated_at AS revision,t.needs_review AS review,
+     t.memo,t.charged_currency AS chargedCurrency,t.original_currency AS originalCurrency,t.charged_amount AS chargedAmount,t.description,t.kind,t.date,t.updated_at AS revision,t.needs_review AS review,
      t.category_id AS category,t.category_source AS source,t.category_origin AS origin,
      t.category_reasons_json AS reasons,t.category_confidence AS confidence,t.ai_confidence AS ai
    FROM transactions t
@@ -79,7 +88,11 @@ function rows(ws: number, ids?: number[], undo = false): Row[] {
    ORDER BY t.date DESC,t.id DESC`,
     )
     .all(ws, ...(ids ? [JSON.stringify(ids)] : [])) as Row[];
-  return result.filter((r) => !isGeneric(r.description) && !customGeneric(r.description, custom));
+  return result.filter(
+    (r) =>
+      (!isGeneric(r.description) || bankNarrative(r.description)) &&
+      !customGeneric(r.description, custom),
+  );
 }
 
 function mappings(ws: number) {
@@ -125,11 +138,50 @@ function ruleKey(local: string | null, kind: Kind, mode: MatchMode, value: strin
   ].join(":");
 }
 
+export function bulkRuleKey(kind: string, value: string) {
+  if (
+    (kind !== "expense" && kind !== "income") ||
+    bankNarrative(value) ||
+    isGeneric(value) ||
+    !normalizeMerchant(value)
+  )
+    return "";
+  return ruleKey(null, kind, "merchant", value);
+}
+// Conditions are derived from the authorized source row, never from client amounts or memo text.
+function amounts(r: Row) {
+  const currency = rowCurrency(r);
+  if (currency === "XXX" || currency.length !== 3) return "";
+  try {
+    return currency + ":" + parseMoneyToMinor(String(r.chargedAmount));
+  } catch {
+    return "";
+  }
+}
+function criteria(r: Row, opts: Pick<Selection, "matchMemo" | "matchAmount">) {
+  const memo = literal(r.memo ?? "");
+  const amount = amounts(r);
+  return (
+    (opts.matchMemo && memo ? ".m" + digest(memo) : "") +
+    (opts.matchAmount && amount ? ".a" + digest(amount) : "")
+  );
+}
+function flags(key: string) {
+  return { matchMemo: key.includes(".m"), matchAmount: key.includes(".a") };
+}
 function matchingRules(saved: Map<string, Mapping>) {
+  const conditioned = new Map<string, Mapping[]>();
+  for (const [key, value] of saved) {
+    const base = key.split(".")[0];
+    if (base === key) continue;
+    const list = conditioned.get(base) ?? [];
+    list.push(value);
+    conditioned.set(base, list);
+  }
   const partial = [...saved.values()]
     .filter((m) => m.key.includes(":contains:"))
     .map((m) => {
-      const parts = m.key.split(":");
+      const parts = m.key.split(/[.@]/)[0].split(":");
       return { m, scope: parts[2], text: Buffer.from(parts[4] ?? "", "base64url").toString() };
     });
   return (row: Row) => {
@@ -137,13 +189,25 @@ function matchingRules(saved: Map<string, Mapping>) {
       [];
     const source = sourceId(row);
     function add(entry: Mapping | undefined, local: boolean, mode: MatchMode, text = "") {
-      if (entry?.kind === row.kind)
-        hits.push({ entry, rank: priority(local, mode, text), local, mode, text });
+      if (!entry || entry.kind !== row.kind) return;
+      const opts = flags(entry.key);
+      const suffix = entry.key.split("@")[0].split(".").slice(1);
+      if (suffix.length && criteria(row, opts) !== "." + suffix.join(".")) return;
+      hits.push({
+        entry,
+        rank: priority(local, mode, text) + specificity(opts),
+        local,
+        mode,
+        text,
+      });
     }
     add(saved.get(exactKey(row)), true, "exact");
     for (const scope of [source, null]) {
-      for (const mode of ["exact", "merchant"] as const)
-        add(saved.get(ruleKey(scope, row.kind, mode, row.description)), !!scope, mode);
+      for (const mode of ["exact", "merchant"] as const) {
+        const base = ruleKey(scope, row.kind, mode, row.description);
+        add(saved.get(base), !!scope, mode);
+        for (const rule of conditioned.get(base) ?? []) add(rule, !!scope, mode);
+      }
     }
     for (const { m, scope, text } of partial)
       if (text && (scope === "*" || scope === source) && literal(row.description).includes(text))
@@ -158,7 +222,9 @@ export function scopedMatches(ws: number, ids: number[]) {
   const hits = new Map<number, { categoryId: number; merchantKey: string; kind: Kind }>();
   if (saved.size && ids.length)
     for (const row of rows(ws, ids)) {
-      const entry = match(row)[0]?.entry;
+      const entry = match(row).find(
+        ({ entry }) => !bankNarrative(row.description) || specificity(flags(entry.key)) > 0,
+      )?.entry;
       if (entry && row.id > entry.afterId)
         hits.set(row.id, { categoryId: entry.category, merchantKey: entry.key, kind: row.kind });
     }
@@ -174,23 +240,58 @@ function learnedGroups(ws: number, saved: Map<string, Mapping>, visible?: Row[])
       kind: Kind;
       label: string | null;
       category: number;
+      matchMemo: boolean;
+      matchAmount: boolean;
       mode: MatchMode;
     }
   >();
   const match = matchingRules(saved);
-  if (saved.size)
-    for (const row of visible ?? rows(ws, undefined, true)) {
-      for (const { entry, local, mode, text } of match(row)) {
-        if (!result.has(entry.key))
-          result.set(entry.key, {
-            revision: digest([ws, entry.key, entry.category, entry.id]),
-            description: text || row.description,
-            kind: row.kind,
-            label: local ? row.label : null,
-            category: entry.category,
-            mode,
-          });
-      }
+  const shared = visible ?? rows(ws, undefined, true);
+  const legacy = lookupMerchantCategoriesBulk(
+    ws,
+    shared.map((r) => r.description),
+  );
+  for (const row of shared) {
+    const old = legacy.get(row.description);
+    if (old?.source === "user" && old.kind === row.kind && !result.has(old.merchantKey)) {
+      result.set(old.merchantKey, {
+        revision: digest([ws, old.merchantKey, old.categoryId, old.kind]),
+        description: row.description,
+        kind: row.kind,
+        label: null,
+        category: old.categoryId,
+        mode: "merchant",
+        matchMemo: false,
+        matchAmount: false,
+      });
+    }
+    if (!saved.size) continue;
+    for (const { entry, local, mode, text } of match(row)) {
+      if (!result.has(entry.key))
+        result.set(entry.key, {
+          revision: digest([ws, entry.key, entry.category, entry.id]),
+          ...flags(entry.key),
+          description: text || row.description,
+          kind: row.kind,
+          label: local ? row.label : null,
+          category: entry.category,
+          mode,
+        });
+    }
+  }
+  // Keep unmatched rules removable without revealing a formerly shared source.
+  for (const entry of saved.values())
+    if (!result.has(entry.key)) {
+      const parts = entry.key.split(":");
+      result.set(entry.key, {
+        revision: digest([ws, entry.key, entry.category, entry.id]),
+        description: "",
+        label: null,
+        kind: entry.kind,
+        category: entry.category,
+        mode: (parts[3] as MatchMode) ?? "exact",
+        ...flags(entry.key),
+      });
     }
   return result;
 }
@@ -229,9 +330,11 @@ function inventory(ws: number, transactionId?: number) {
   const saved = mappings(ws),
     match = matchingRules(saved);
   const learned = [...learnedGroups(ws, saved, visible).values()];
+  const picked = visible.find((r) => r.id === transactionId);
   const buckets = new Map<string, Row[]>();
   for (const r of visible) {
-    const key = exactKey(r);
+    if (!picked && isGeneric(r.description)) continue;
+    const key = exactKey(r) + (picked ? criteria(r, { matchMemo: true, matchAmount: true }) : "");
     const bucket = buckets.get(key) ?? [];
     bucket.push(r);
     buckets.set(key, bucket);
@@ -246,6 +349,12 @@ function inventory(ws: number, transactionId?: number) {
         revision,
         sourceId: sourceId(r),
         identity: identity(r.description),
+        sensitive: bankNarrative(r.description),
+        sameMemo:
+          !!picked &&
+          !!literal(picked.memo ?? "") &&
+          literal(picked.memo ?? "") === literal(r.memo ?? ""),
+        sameAmount: !!picked && !!amounts(picked) && amounts(picked) === amounts(r),
         description: r.description,
         kind: r.kind,
         label: r.label,
@@ -283,7 +392,10 @@ export function merchantPreview(ws: number, transactionId?: number) {
 type Snapshot = {
   actor: number;
   guard: number[];
-  before: Pick<Row, "category" | "id" | "source" | "origin" | "reasons" | "confidence" | "ai">[];
+  before: Pick<
+    Row,
+    "category" | "id" | "source" | "origin" | "reasons" | "confidence" | "ai" | "review"
+  >[];
   after: string;
   learned: { id: number; key: string }[];
   category: number;
@@ -319,7 +431,14 @@ export function applyMerchantGroup(
       };
       if (opts.version !== view.version || (!selection && !anchor.count)) return conflict();
       const plan = selectionPlan(all, anchor, opts);
-      if (!plan.valid) return conflict();
+      if (
+        !plan.valid ||
+        (anchor.sensitive &&
+          (remember || opts.past || opts.automatic) &&
+          !opts.matchMemo &&
+          !opts.matchAmount)
+      )
+        return conflict();
       const items = plan.selected
         .flatMap((g) => byRevision.get(g.revision)!)
         .filter((r) => (opts.past && open(r)) || (opts.automatic && automatic(r)));
@@ -353,8 +472,9 @@ export function applyMerchantGroup(
             opts.mode,
             opts.mode === "contains" ? opts.text : anchor.description,
           );
-          const key = cutoff ? base + "@" + cutoff : base;
-          const previous = saved.get(base);
+          const qualified = base + criteria(byRevision.get(revision)![0], opts);
+          const key = cutoff ? qualified + "@" + cutoff : qualified;
+          const previous = saved.get(qualified);
           if (previous) {
             if (previous.category !== category)
               throw new ApiError("Conflicting saved choice", 409, "saved_choice");
@@ -370,7 +490,7 @@ export function applyMerchantGroup(
       }
       if (!items.length && !learned.length) return conflict();
       const update =
-        db.prepare(`UPDATE transactions SET category_id=?,category_source='user',category_origin='user',
+        db.prepare(`UPDATE transactions SET category_id=?,category_source='user',category_origin='user',needs_review=0,
    category_reasons_json=NULL,category_confidence=NULL,ai_confidence=NULL,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')
    WHERE workspace_id=? AND id=? AND category_id IS ? AND (category_source IS NOT 'user' OR id=?)`);
       for (const item of items)
@@ -388,7 +508,8 @@ export function applyMerchantGroup(
       const snapshot: Snapshot = {
         actor,
         guard: [...guard],
-        before: items.map(({ id, category, source, origin, reasons, confidence, ai }) => ({
+        before: items.map(({ id, category, source, origin, reasons, confidence, ai, review }) => ({
+          review,
           id,
           category,
           source,
@@ -439,7 +560,7 @@ export function undoMerchantGroup(ws: number, actor: number, token: string) {
         conflict();
       const restore =
         db.prepare(`UPDATE transactions SET category_id=?,category_source=?,category_origin=?,category_reasons_json=?,
-    category_confidence=?,ai_confidence=?,updated_at=datetime('now') WHERE id=? AND workspace_id=? AND category_id=? AND category_source='user'`);
+    category_confidence=?,ai_confidence=?,needs_review=coalesce(?,needs_review),updated_at=datetime('now') WHERE id=? AND workspace_id=? AND category_id=? AND category_source='user'`);
       for (const r of snap.before)
         if (
           restore.run(
@@ -449,6 +570,7 @@ export function undoMerchantGroup(ws: number, actor: number, token: string) {
             r.reasons,
             r.confidence,
             r.ai,
+            r.review ?? null,
             r.id,
             ws,
             snap.category,

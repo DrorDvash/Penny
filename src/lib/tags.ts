@@ -31,12 +31,21 @@ export interface TagTotal {
 }
 
 /** Spending per tag (expenses positive; refunds inside the tag reduce it), biggest first. */
+function tagMinor(r: TagRow) {
+  if (r.currency !== undefined && r.currency !== "ILS") return null;
+  try {
+    return parseMoneyToMinor(String(r.amount));
+  } catch {
+    return null;
+  }
+}
 export function tagTotals(rows: TagRow[]): TagTotal[] {
   const map = new Map<string, TagTotal>();
   for (const r of rows) {
     const t = map.get(r.tag) ?? { tag: r.tag, total: 0, count: 0, from: r.date, to: r.date };
-    if (r.currency !== undefined && r.currency !== "ILS") t.omitted = (t.omitted ?? 0) + 1;
-    else t.total -= parseMoneyToMinor(String(r.amount));
+    const minor = tagMinor(r);
+    if (minor === null) t.omitted = (t.omitted ?? 0) + 1;
+    else t.total -= minor;
     t.count += 1;
     if (r.date < t.from) t.from = r.date;
     if (r.date > t.to) t.to = r.date;
@@ -54,8 +63,10 @@ export function tagBreakdown(
 ): { category: string | null; total: number }[] {
   const map = new Map<string | null, number>();
   for (const r of rows)
-    if (r.tag === tag && (r.currency === undefined || r.currency === "ILS"))
-      map.set(r.category, (map.get(r.category) ?? 0) - parseMoneyToMinor(String(r.amount)));
+    if (r.tag === tag) {
+      const minor = tagMinor(r);
+      if (minor !== null) map.set(r.category, (map.get(r.category) ?? 0) - minor);
+    }
   return [...map]
     .map(([category, total]) => ({ category, total: total / 100 }))
     .sort((a, b) => b.total - a.total);

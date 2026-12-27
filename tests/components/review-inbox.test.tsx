@@ -122,6 +122,14 @@ describe("ReviewInbox", () => {
     );
   });
 
+  it("keeps rejected items available for a replacement category", async () => {
+    reviewFetch([makeRow({ categoryOrigin: "memory", categoryConfidence: 0.9 })]);
+    renderWithQuery(<ReviewInbox />);
+    await screen.findByText("Coffee");
+    await userEvent.setup().click(screen.getByRole("button", { name: "review.reject" }));
+    expect(screen.getByText("Coffee")).toBeVisible();
+  });
+
   it("approves the focused row from the keyboard", async () => {
     const fetch = reviewFetch([makeRow()]);
     renderWithQuery(<ReviewInbox />);

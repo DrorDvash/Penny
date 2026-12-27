@@ -14,6 +14,7 @@ export interface CategorizeRowInput {
   description: string;
   kind: ImportKind;
   refund: boolean;
+  scopedMemory?: boolean;
   /** Chosen in the grid before saving. */
   categoryId?: number | null;
   /** A category name from the file's own category column. */
@@ -134,7 +135,7 @@ export function categorizeRow(
     reasons.push({ code: "categoryKindMismatch" });
   }
 
-  if (generic) {
+  if (generic && !input.scopedMemory) {
     // A generic description is left for review; it may still carry a user/rule category above.
     return decision(null, "none", reasons);
   }
