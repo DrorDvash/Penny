@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { AccountDetail } from "@/components/accounts/account-detail";
@@ -145,4 +145,31 @@ it("keeps the draft on a conflict until the user loads the current nickname and 
       { nickname: "Final name", previousNickname: "Other edit" },
     ]),
   );
+});
+
+it("combines original currency with a date range, validates it and clears dates for full history", async () => {
+  const user = userEvent.setup();
+  const { requests } = mountTransactions();
+  const period = await screen.findByRole("combobox", { name: "transactions.period" });
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "transactions.purchaseCurrency" }),
+    "USD",
+  );
+  await waitFor(() => expect(requests.at(-1)?.get("currency")).toBe("USD"));
+  await user.selectOptions(period, "custom");
+  const from = screen.getByLabelText("transactions.periodFrom");
+  const to = screen.getByLabelText("transactions.periodTo");
+  const apply = screen.getByRole("button", { name: "transactions.showPeriod" });
+  fireEvent.change(from, { target: { value: "2024-02-29" } });
+  fireEvent.change(to, { target: { value: "2024-02-01" } });
+  expect(apply).toBeDisabled();
+  fireEvent.change(to, { target: { value: "2024-05-23" } });
+  await user.click(apply);
+  await waitFor(() => expect(requests.at(-1)?.get("from")).toBe("2024-02-29"));
+  expect(requests.at(-1)?.get("to")).toBe("2024-05-23");
+  expect(requests.at(-1)?.get("currency")).toBe("USD");
+  await user.selectOptions(period, "all");
+  await waitFor(() => expect(requests.at(-1)?.has("from")).toBe(false));
+  expect(requests.at(-1)?.has("to")).toBe(false);
+  expect(requests.at(-1)?.get("currency")).toBe("USD");
 });
