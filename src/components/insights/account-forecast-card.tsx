@@ -61,15 +61,7 @@ export function AccountForecastCard() {
       ? data.total
       : (data.accounts.find((a) => a.account === chosen) ?? data.total);
   const label = (s: string) => localizeBankLabel(s, tBanks);
-  const name = (a: AccountForecast) =>
-    a.account === "total"
-      ? t("autoBank") +
-        (link.bank && link.inferred
-          ? " · " + label(data.accounts.find((a) => a.account === link.bank)?.name ?? link.bank)
-          : "")
-      : v === EXTERNAL_BANK
-        ? t("externalBank")
-        : label(a.name);
+  const name = (a: AccountForecast) => (a.account === "total" ? t("allAccounts") : label(a.name));
 
   return (
     <CardShell label={t("accountsTitle")}>
@@ -200,8 +192,17 @@ export function AccountForecastCard() {
                     <SelectValue>
                       {(v: string) =>
                         v === NONE
-                          ? t("allAccounts")
-                          : label(data.accounts.find((a) => a.account === v)?.name ?? v)
+                          ? t("autoBank") +
+                            (link.bank && link.inferred
+                              ? " · " +
+                                label(
+                                  data.accounts.find((a) => a.account === link.bank)?.name ??
+                                    link.bank,
+                                )
+                              : "")
+                          : v === EXTERNAL_BANK
+                            ? t("externalBank")
+                            : label(data.accounts.find((a) => a.account === v)?.name ?? v)
                       }
                     </SelectValue>
                   </SelectTrigger>
