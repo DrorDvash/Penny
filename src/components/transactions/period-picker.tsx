@@ -5,11 +5,8 @@ import { CalendarRange } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { validSpan, type Dates, type Period } from "@/lib/transaction-period";
-export const displayDate = (iso: string) => iso.split("-").reverse().join("/");
-function parseDate(value: string) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-  return match ? match[3] + "-" + match[2] + "-" + match[1] : "";
-}
+import { displayDate, parseDate, DateField } from "@/components/ui/date-field";
+export { displayDate };
 export function PeriodPicker({
   period,
   dates,
@@ -62,52 +59,13 @@ export function PeriodPicker({
           <DialogContent>
             <DialogTitle>{t("customPeriod")}</DialogTitle>
             {(["from", "to"] as const).map((k) => (
-              <div className="grid gap-1" key={k}>
-                <label htmlFor={"period-" + k}>{t(k === "from" ? "periodFrom" : "periodTo")}</label>
-                <div
-                  className="flex items-center gap-2 rounded-lg border bg-background px-2"
-                  dir="ltr"
-                >
-                  <input
-                    type="text"
-                    id={"period-" + k}
-                    inputMode="numeric"
-                    placeholder="DD/MM/YYYY"
-                    maxLength={10}
-                    className="min-w-0 flex-1 bg-transparent py-2 tabular-nums"
-                    value={draft[k]}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      // Leave existing separators in place while editing a single segment.
-                      // Rebuilding the whole date here moves the caret into the year.
-                      const formatted = value.includes("/")
-                        ? value.replace(/[^0-9/]/g, "")
-                        : value
-                            .replace(/[^0-9]/g, "")
-                            .slice(0, 8)
-                            .replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3");
-                      setDraft({ ...draft, [k]: formatted });
-                    }}
-                  />
-                  <div className="relative grid size-11 place-items-center rounded-lg focus-within:ring-2">
-                    <CalendarRange aria-hidden className="size-5" />
-                    <input
-                      type="date"
-                      aria-label={t("period") + " " + t(k === "from" ? "periodFrom" : "periodTo")}
-                      className="absolute inset-0 size-full cursor-pointer opacity-0"
-                      value={iso?.[k] ?? ""}
-                      onClick={(e) => {
-                        try {
-                          e.currentTarget.showPicker?.();
-                        } catch {
-                          /* Native picker fallback. */
-                        }
-                      }}
-                      onChange={(e) => setDraft({ ...draft, [k]: displayDate(e.target.value) })}
-                    />
-                  </div>
-                </div>
-              </div>
+              <DateField
+                key={k}
+                id={"period-" + k}
+                label={t(k === "from" ? "periodFrom" : "periodTo")}
+                value={draft[k]}
+                onChange={(value) => setDraft({ ...draft, [k]: value })}
+              />
             ))}
             {!validSpan(iso) && <p role="alert">{t("badPeriod")}</p>}
             <Button

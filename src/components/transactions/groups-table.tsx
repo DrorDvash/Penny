@@ -177,7 +177,7 @@ export function GroupsTable() {
                     <tr className="hover:bg-accent/40">
                       <td className="px-4 py-3">
                         <Link
-                          href={`/transactions?tag=${encodeURIComponent(x.tag)}`}
+                          href={`/transactions?period=all&tag=${encodeURIComponent(x.tag)}`}
                           className="font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           #{x.tag}

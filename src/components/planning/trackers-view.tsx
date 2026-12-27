@@ -15,6 +15,8 @@ import { parseTrackers, trackerStatus, type Tracker } from "@/lib/trackers";
 import { shekels } from "@/lib/money";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { Button } from "@/components/ui/button";
+import { DateField, displayDate, parseDate } from "@/components/ui/date-field";
+import { validSpan } from "@/lib/transaction-period";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
@@ -39,6 +41,7 @@ export function TrackersView() {
   const summaries = useQueries({
     queries: trackers.map((x) => ({
       queryKey: ["summary", x.from, x.to],
+      enabled: !x.dimension || x.dimension === "category",
       queryFn: () => getSummary({ from: x.from, to: x.to }),
     })),
   });
@@ -62,10 +65,8 @@ export function TrackersView() {
   const [deleteTarget, setDeleteTarget] = useState<Tracker | null>(null);
   const now = today();
   const money = (n: number) => shekels(Math.round(n), locale);
-  const date = (d: string) =>
-    new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(
-      new Date(`${d}T12:00:00`),
-    );
+  const range = draft && { from: parseDate(draft.from), to: parseDate(draft.to) };
+  const tDates = useTranslations("transactions");
   const catName = (id: number) => {
     const c = cats.data?.find((x) => x.id === id);
     return c ? translateCategoryName(c.name, tCat) : "";
@@ -89,8 +90,8 @@ export function TrackersView() {
                 id: randomId(),
                 name: "",
                 categoryIds: [],
-                from: now,
-                to: plusDays(now, 29),
+                from: displayDate(now),
+                to: displayDate(plusDays(now, 29)),
                 limit: 0,
               })
             }
@@ -101,12 +102,13 @@ export function TrackersView() {
         )}
       </div>
 
-      {draft && (
+      {draft && range && (
         <form
           className="space-y-4 rounded-3xl bg-card p-5"
           onSubmit={(e) => {
             e.preventDefault();
-            void save([...trackers, { ...draft, name: draft.name.trim() }]).then(() =>
+            if (!validSpan(range)) return;
+            void save([...trackers, { ...draft, ...range, name: draft.name.trim() }]).then(() =>
               setDraft(null),
             );
           }}
@@ -155,27 +157,16 @@ export function TrackersView() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1.5 text-sm font-medium">
-              {t("from")}
-              <Input
-                type="date"
-                dir="ltr"
-                required
-                value={draft.from}
-                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+            {(["from", "to"] as const).map((key) => (
+              <DateField
+                key={key}
+                id={"tracker-" + key}
+                label={t(key)}
+                value={draft[key]}
+                min={key === "to" ? range.from : undefined}
+                onChange={(value) => setDraft({ ...draft, [key]: value })}
               />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              {t("to")}
-              <Input
-                type="date"
-                dir="ltr"
-                required
-                min={draft.from}
-                value={draft.to}
-                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-              />
-            </label>
+            ))}
             <label className="space-y-1.5 text-sm font-medium">
               {t("limit")}
               <Input
@@ -188,40 +179,43 @@ export function TrackersView() {
               />
             </label>
           </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">{t("categories")}</legend>
-            <div className="grid max-h-64 gap-1 overflow-y-auto rounded-2xl bg-hover p-2 sm:grid-cols-2">
-              {parents
-                .map((p) => [p, ...childrenOf(p.id)])
-                .flat()
-                .map((c) => (
-                  <label
-                    key={c.id}
-                    className={`flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm hover:bg-accent ${c.parentId ? "ps-7 text-muted-foreground" : "font-medium"}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4"
-                      checked={draft.categoryIds.includes(c.id)}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          categoryIds: e.target.checked
-                            ? [...draft.categoryIds, c.id]
-                            : draft.categoryIds.filter((x) => x !== c.id),
-                        })
-                      }
-                    />
-                    <span
-                      className="size-2 rounded-full"
-                      style={{ background: c.color }}
-                      aria-hidden
-                    />
-                    {translateCategoryName(c.name, tCat)}
-                  </label>
-                ))}
-            </div>
-          </fieldset>
+          {!validSpan(range) && <p role="alert">{tDates("badPeriod")}</p>}
+          {(draft.dimension ?? "category") === "category" && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">{t("categories")}</legend>
+              <div className="grid max-h-64 gap-1 overflow-y-auto rounded-2xl bg-hover p-2 sm:grid-cols-2">
+                {parents
+                  .map((p) => [p, ...childrenOf(p.id)])
+                  .flat()
+                  .map((c) => (
+                    <label
+                      key={c.id}
+                      className={`flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm hover:bg-accent ${c.parentId ? "ps-7 text-muted-foreground" : "font-medium"}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        checked={draft.categoryIds.includes(c.id)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            categoryIds: e.target.checked
+                              ? [...draft.categoryIds, c.id]
+                              : draft.categoryIds.filter((x) => x !== c.id),
+                          })
+                        }
+                      />
+                      <span
+                        className="size-2 rounded-full"
+                        style={{ background: c.color }}
+                        aria-hidden
+                      />
+                      {translateCategoryName(c.name, tCat)}
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+          )}
           <div className="flex gap-2">
             <Button
               type="submit"
@@ -231,7 +225,7 @@ export function TrackersView() {
                   ? !draft.categoryIds.length
                   : !draft.target?.trim()) ||
                 !(draft.limit > 0) ||
-                draft.to < draft.from
+                !validSpan(range)
               }
             >
               {t("save")}
@@ -264,7 +258,7 @@ export function TrackersView() {
                 const nonCategory = !!x.dimension && x.dimension !== "category";
                 const external = spendQueries[i]?.data;
                 const rows = nonCategory
-                  ? [{ categoryId: -1, parentId: null, spent: external?.spent ?? 0 }]
+                  ? (external?.spent ?? 0)
                   : (data?.categoriesWithData ?? []).map((c) => ({
                       categoryId: c.categoryId,
                       parentId: c.parentId,
@@ -306,7 +300,10 @@ export function TrackersView() {
                             : x.categoryIds.map(catName).join(", ")
                         }
                       >
-                        {date(x.from)} – {date(x.to)} ·{" "}
+                        <bdi dir="ltr">
+                          {displayDate(x.from)} – {displayDate(x.to)}
+                        </bdi>{" "}
+                        ·{" "}
                         {nonCategory
                           ? `${dimensionLabel}: ${x.target}`
                           : x.categoryIds.map(catName).filter(Boolean).join(", ")}
@@ -342,7 +339,11 @@ export function TrackersView() {
                     </div>
                     <div className="flex items-center justify-between gap-2 sm:justify-end">
                       <Link
-                        href={`/transactions?month=${x.to.slice(0, 7)}`}
+                        href={
+                          x.dimension === "tag" && x.target
+                            ? `/transactions?from=${x.from}&to=${x.to}&tag=${encodeURIComponent(x.target.trim())}`
+                            : `/transactions?month=${x.to.slice(0, 7)}`
+                        }
                         className="text-end text-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <bdi
