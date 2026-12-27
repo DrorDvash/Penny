@@ -130,7 +130,7 @@ it("can learn from a transaction without recategorizing older purchases", async 
   const saved = vi.fn();
   const entry = await merchantEntry(42, 1);
   renderWithQuery(<GroupList inline={{ entry: entry!, saved, close: vi.fn(), failed: vi.fn() }} />);
-  await user.click(screen.getByLabelText("rules.groupAlso"));
+  expect(screen.getByLabelText("rules.groupAlso")).not.toBeChecked();
   await user.click(screen.getByText("rules.groupApply"));
   expect(load).toHaveBeenLastCalledWith("/api/rules/merchants", {
     method: "POST",
