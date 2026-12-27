@@ -1663,6 +1663,23 @@
     "bodyLimitBytes": 1048576,
     "rateLimit": null
   },
+  "/api/connection-cards": {
+    "methods": [
+      "GET",
+      "PATCH"
+    ],
+    "roles": {
+      "GET": [
+        "admin"
+      ],
+      "PATCH": [
+        "admin"
+      ]
+    },
+    "workspaceScoped": true,
+    "bodyLimitBytes": 1048576,
+    "rateLimit": null
+  },
   "/api/integrations": {
     "methods": [
       "GET"
@@ -2773,6 +2790,23 @@
     ],
     "roles": {
       "DELETE": [
+        "admin"
+      ]
+    },
+    "workspaceScoped": true,
+    "bodyLimitBytes": 1048576,
+    "rateLimit": null
+  },
+  "/api/rules/merchants": {
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "roles": {
+      "GET": [
+        "admin"
+      ],
+      "POST": [
         "admin"
       ]
     },
