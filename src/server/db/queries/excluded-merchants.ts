@@ -1,4 +1,5 @@
 import "server-only";
+import { individualExclusion } from "./card-exclusion";
 
 import { getDb } from "../index";
 import { normalizeMerchant } from "@/lib/merchant-normalize";
@@ -82,7 +83,7 @@ export function applyMerchantRulesToSyncRun(workspaceId: number, syncRunId: numb
        SET is_excluded = 1, updated_at = datetime('now')
        WHERE workspace_id = ?
          AND sync_run_id = ?
-         AND is_excluded = 0
+         AND is_excluded IN (0,2)
          AND EXISTS (
            SELECT 1 FROM excluded_merchants em
            WHERE em.workspace_id = transactions.workspace_id
@@ -102,7 +103,7 @@ export function setTransactionExcluded(workspaceId: number, id: number, excluded
   getDb()
     .prepare(
       `UPDATE transactions
-       SET is_excluded = ?, updated_at = datetime('now')
+       SET is_excluded = ${individualExclusion}, updated_at = datetime('now')
        WHERE workspace_id = ? AND id = ?`,
     )
     .run(excluded ? 1 : 0, workspaceId, id);

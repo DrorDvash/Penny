@@ -70,7 +70,7 @@ export function CardFilter({
   );
 }
 
-function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
+export function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
   const t = useTranslations("transactions");
   const c = useTranslations("common");
   const qc = useQueryClient();
@@ -117,6 +117,7 @@ function RenameCard({ card, label }: { card: TransactionCard; label: string }) {
               await renameTransactionCard({ ...card, nickname: previous }, nickname);
               setOpen(false);
               toast.success(c("saved"));
+              void qc.invalidateQueries({ queryKey: ["connection-cards"] });
               void qc.invalidateQueries({ queryKey: ["transactions"] });
             } catch (error) {
               if (error instanceof ApiError && error.status === 409) {

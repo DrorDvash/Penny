@@ -1,4 +1,5 @@
 import "server-only";
+import { individualExclusion } from "./card-exclusion";
 import { utcDay } from "@/server/lib/date-utils";
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
@@ -290,7 +291,7 @@ export function updateTransactionFields(
       put("memo_source=?", "user");
     }
     if (f.owner !== undefined) put("owner=?", f.owner);
-    if (f.excluded !== undefined) put("is_excluded=?", f.excluded ? 1 : 0);
+    if (f.excluded !== undefined) put(`is_excluded=${individualExclusion}`, f.excluded ? 1 : 0);
     if (f.businessSharePct !== undefined) put("business_share_pct=?", f.businessSharePct);
     if (f.categoryId !== undefined) {
       put("category_id=?", f.categoryId);

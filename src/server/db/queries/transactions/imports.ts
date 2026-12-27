@@ -11,6 +11,7 @@ import { cleanDependencies, storedImportCandidates } from "../imports";
 import { processFileCleanup } from "../receipts";
 import { dedupHashFor, hasCardCredential, type InsertResult, type RawTransaction } from "./shared";
 import { insertTransactions } from "./writes";
+import { importCardPolicy } from "../connection-cards";
 
 /**
  * Drops rows whose provider identifier is already stored for this connection under a different
@@ -78,9 +79,13 @@ export function saveSyncTransactions(
 ): InsertResult & { prunedPending: number; postProcessJobId: number | null } {
   const db = getDb();
   return db.transaction(() => {
+    const cards = importCardPolicy(workspaceId, provider, credentialId);
+    transactions = transactions.filter((t) => cards.include(t.accountNumber));
+    scrapedAccounts = scrapedAccounts.filter((n) => cards.include(n));
     const result = insertTransactions(workspaceId, transactions, provider, credentialId, syncRunId);
     // A charge captured from a bank text folds into its bank twin here, so it never counts twice.
     matchCapturedCharges(db, workspaceId, syncRunId);
+    cards.apply();
     const accounts = [...new Set(scrapedAccounts)];
     let prunedPending = 0;
     if (accounts.length > 0) {
