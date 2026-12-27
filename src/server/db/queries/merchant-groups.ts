@@ -4,6 +4,14 @@ import { isGeneric } from "@/lib/import/generic";
 import { getDb } from "@/server/db";
 import { ApiError } from "@/server/lib/api-error";
 import { isGeneric as customGeneric, listGenericPatterns } from "@/server/lib/generic-descriptions";
+import { normalizeMerchant } from "@/lib/merchant-normalize";
+import {
+  literal,
+  priority,
+  selectionPlan,
+  type MatchMode,
+  type Selection,
+} from "@/lib/merchant-selection";
 import { getAllCategories } from "./categories";
 
 type Kind = "income" | "expense";
@@ -80,53 +88,108 @@ function mappings(ws: number) {
       "SELECT id,merchant_key AS key, category_id AS category, kind FROM merchant_categories WHERE workspace_id=? AND merchant_key GLOB 'FFEXACT#*'",
     )
     .all(ws) as { id: number; key: string; category: number; kind: Kind }[];
-  return new Map(items.map((m) => [m.key, m]));
+  // Keep the cutoff out of the lookup key so a future-only choice cannot
+  // be duplicated or silently superseded by a later overlapping import.
+  return new Map(
+    items.map((m) => {
+      const [base, cutoff] = m.key.split("@");
+      return [base, { ...m, afterId: Number(cutoff ?? 0) }] as const;
+    }),
+  );
+}
+
+type Mapping = ReturnType<typeof mappings> extends Map<string, infer M> ? M : never;
+function sourceId(row: Row) {
+  return digest([row.account, row.credential, row.provider]);
+}
+
+function identity(description: string) {
+  const key = normalizeMerchant(description);
+  // Broad processor aliases must not collapse unrelated products.
+  return digest(
+    !key || ["google", "apple", "amazon", "paypal"].includes(key) ? literal(description) : key,
+  );
+}
+
+function ruleKey(local: string | null, kind: Kind, mode: MatchMode, value: string) {
+  return [
+    "FFEXACT#2",
+    kind,
+    local ?? "*",
+    mode,
+    mode === "contains"
+      ? Buffer.from(literal(value)).toString("base64url")
+      : mode === "merchant"
+        ? identity(value)
+        : digest(value),
+  ].join(":");
+}
+
+function matchingRules(saved: Map<string, Mapping>) {
+  const partial = [...saved.values()]
+    .filter((m) => m.key.includes(":contains:"))
+    .map((m) => {
+      const parts = m.key.split(":");
+      return { m, scope: parts[2], text: Buffer.from(parts[4] ?? "", "base64url").toString() };
+    });
+  return (row: Row) => {
+    const hits: { entry: Mapping; rank: number; local: boolean; mode: MatchMode; text: string }[] =
+      [];
+    const source = sourceId(row);
+    function add(entry: Mapping | undefined, local: boolean, mode: MatchMode, text = "") {
+      if (entry?.kind === row.kind)
+        hits.push({ entry, rank: priority(local, mode, text), local, mode, text });
+    }
+    add(saved.get(exactKey(row)), true, "exact");
+    for (const scope of [source, null]) {
+      for (const mode of ["exact", "merchant"] as const)
+        add(saved.get(ruleKey(scope, row.kind, mode, row.description)), !!scope, mode);
+    }
+    for (const { m, scope, text } of partial)
+      if (text && (scope === "*" || scope === source) && literal(row.description).includes(text))
+        add(m, scope !== "*", "contains", text);
+    return hits.sort((a, b) => b.rank - a.rank || b.entry.id - a.entry.id);
+  };
 }
 
 export function scopedMatches(ws: number, ids: number[]) {
-  const saved = mappings(ws);
+  const saved = mappings(ws),
+    match = matchingRules(saved);
   const hits = new Map<number, { categoryId: number; merchantKey: string; kind: Kind }>();
   if (saved.size && ids.length)
     for (const row of rows(ws, ids)) {
-      const key = exactKey(row);
-      const entry = saved.get(key);
-      if (entry?.kind === row.kind)
-        hits.set(row.id, { categoryId: entry.category, merchantKey: key, kind: row.kind });
+      const entry = match(row)[0]?.entry;
+      if (entry && row.id > entry.afterId)
+        hits.set(row.id, { categoryId: entry.category, merchantKey: entry.key, kind: row.kind });
     }
   return hits;
 }
 
-function groups(ws: number) {
-  const byKey = new Map<string, Row[]>();
-  for (const row of rows(ws)) {
-    const key = exactKey(row);
-    const group = byKey.get(key) ?? [];
-    group.push(row);
-    byKey.set(key, group);
-  }
-  return [...byKey]
-    .map(([key, items]) => ({ key, items, revision: digest([ws, items]) }))
-    .sort((a, b) => b.items.length - a.items.length);
-}
-
-function learnedGroups(ws: number, saved: ReturnType<typeof mappings>) {
+function learnedGroups(ws: number, saved: Map<string, Mapping>, visible?: Row[]) {
   const result = new Map<
     string,
-    { revision: string; description: string; kind: Kind; label: string; category: number }
+    {
+      revision: string;
+      description: string;
+      kind: Kind;
+      label: string | null;
+      category: number;
+      mode: MatchMode;
+    }
   >();
+  const match = matchingRules(saved);
   if (saved.size)
-    for (const row of rows(ws, undefined, true)) {
-      const key = exactKey(row);
-      const match = saved.get(key);
-      if (match && !result.has(key)) {
-        const { description, kind, label } = row;
-        result.set(key, {
-          revision: digest([ws, key, match.category, match.id]),
-          description,
-          kind,
-          label,
-          category: match.category,
-        });
+    for (const row of visible ?? rows(ws, undefined, true)) {
+      for (const { entry, local, mode, text } of match(row)) {
+        if (!result.has(entry.key))
+          result.set(entry.key, {
+            revision: digest([ws, entry.key, entry.category, entry.id]),
+            description: text || row.description,
+            kind: row.kind,
+            label: local ? row.label : null,
+            category: entry.category,
+            mode,
+          });
       }
     }
   return result;
@@ -147,35 +210,78 @@ export function forgetGroup(ws: number, revision: string) {
     .immediate();
 }
 
-export function merchantPreview(ws: number) {
+function open(row: Row) {
+  return row.category === null && row.source !== "user";
+}
+function automatic(row: Row) {
+  return (
+    row.category !== null &&
+    row.source === "ai" &&
+    ["dictionary", "pattern", "memory", "ai", "none"].includes(row.origin)
+  );
+}
+
+function inventory(ws: number) {
   const categories = getAllCategories(ws, undefined, { leavesOnly: true }).map(
     ({ id, name, kind }) => ({ id, name, kind }),
   );
-  const saved = mappings(ws);
-  return {
-    categories,
-    learned: [...learnedGroups(ws, saved).values()],
-    groups: groups(ws).map(({ key, items, revision }) => {
-      const { label, description, kind, date } = items[0];
+  const visible = rows(ws, undefined, true);
+  const saved = mappings(ws),
+    match = matchingRules(saved);
+  const learned = [...learnedGroups(ws, saved, visible).values()];
+  const buckets = new Map<string, Row[]>();
+  for (const r of visible) {
+    const key = exactKey(r);
+    const bucket = buckets.get(key) ?? [];
+    bucket.push(r);
+    buckets.set(key, bucket);
+  }
+  const byRevision = new Map<string, Row[]>();
+  const all = [...buckets.values()]
+    .map((items) => {
+      const r = items[0];
+      const revision = digest([ws, items]);
+      byRevision.set(revision, items);
       return {
         revision,
-        label,
-        description,
-        kind,
-        count: items.length,
+        sourceId: sourceId(r),
+        identity: identity(r.description),
+        description: r.description,
+        kind: r.kind,
+        label: r.label,
+        rank: match(r)[0]?.rank ?? 0,
+        count: items.filter(open).length,
+        automatic: items.filter(automatic).length,
         first: items[items.length - 1].date,
-        last: date,
-        canRemember: !saved.has(key),
+        last: r.date,
       };
-    }),
+    })
+    .sort((a, b) => b.count - a.count);
+  const version = digest([ws, all, categories, learned]);
+  return {
+    byRevision,
+    all,
+    saved,
+    view: {
+      version,
+      categories,
+      learned,
+      groups: all.filter((g) => g.count),
+      others: all.filter((g) => !g.count),
+    },
   };
+}
+
+export function merchantPreview(ws: number) {
+  return inventory(ws).view;
 }
 
 type Snapshot = {
   actor: number;
-  before: Pick<Row, "id" | "source" | "origin" | "reasons" | "confidence" | "ai">[];
+  guard: number[];
+  before: Pick<Row, "category" | "id" | "source" | "origin" | "reasons" | "confidence" | "ai">[];
   after: string;
-  learned: { id: number; key: string } | null;
+  learned: { id: number; key: string }[];
   category: number;
 };
 
@@ -185,31 +291,76 @@ export function applyMerchantGroup(
   revision: string,
   category: number,
   remember: boolean,
+  selection?: Selection,
 ) {
   const db = getDb();
   return db
     .transaction(() => {
-      const group = groups(ws).find((g) => g.revision === revision);
-      if (!group) return conflict();
-      const { key, items } = group;
-      const kind = items[0].kind;
-      if (!getAllCategories(ws, kind, { leavesOnly: true }).some((c) => c.id === category))
+      const { byRevision, all, saved, view } = inventory(ws);
+      const anchor = all.find((g) => g.revision === revision);
+      if (!anchor || !view.categories.some((c) => c.kind === anchor.kind && c.id === category))
         return conflict();
-      let learned: Snapshot["learned"] = null;
+      const opts: Selection = selection ?? {
+        version: view.version,
+        scope: "current",
+        mode: "exact",
+        sources: [],
+        text: "",
+        past: true,
+        automatic: false,
+      };
+      if (opts.version !== view.version || (!selection && !anchor.count)) return conflict();
+      const plan = selectionPlan(all, anchor, opts);
+      if (!plan.valid) return conflict();
+      const items = plan.selected
+        .flatMap((g) => byRevision.get(g.revision)!)
+        .filter((r) => (opts.past && open(r)) || (opts.automatic && automatic(r)));
+      const learned: Snapshot["learned"] = [];
+      const guard = new Set<number>();
       if (remember) {
-        if (mappings(ws).has(key)) return conflict();
-        const inserted = db
-          .prepare(
-            "INSERT INTO merchant_categories(workspace_id,merchant_key,category_id,kind,source) VALUES(?,?,?,?,'user')",
-          )
-          .run(ws, key, category, kind);
-        learned = { id: Number(inserted.lastInsertRowid), key };
+        // Use insertion order, not bank dates. A replay of an existing purchase
+        // must not opt it into a choice made only for future imports.
+        const cutoff = opts.past
+          ? 0
+          : (
+              db
+                .prepare(
+                  "SELECT coalesce(max(id),0) AS last FROM transactions WHERE workspace_id=?",
+                )
+                .get(ws) as { last: number }
+            ).last;
+        for (const source of plan.accounts ?? [null]) {
+          const ref = plan.matches.find((g) => source === null || g.sourceId === source);
+          if (!ref) return conflict();
+          guard.add(byRevision.get(ref.revision)![0].id);
+          const base = ruleKey(
+            source,
+            anchor.kind,
+            opts.mode,
+            opts.mode === "contains" ? opts.text : anchor.description,
+          );
+          const key = cutoff ? base + "@" + cutoff : base;
+          const previous = saved.get(base);
+          if (previous) {
+            if (previous.category !== category)
+              throw new ApiError("Conflicting saved choice", 409, "saved_choice");
+            continue;
+          }
+          const inserted = db
+            .prepare(
+              "INSERT INTO merchant_categories(workspace_id,merchant_key,category_id,kind,source) VALUES(?,?,?,?,'user')",
+            )
+            .run(ws, key, category, anchor.kind);
+          learned.push({ id: Number(inserted.lastInsertRowid), key });
+        }
       }
+      if (!items.length && !learned.length) return conflict();
       const update =
         db.prepare(`UPDATE transactions SET category_id=?,category_source='user',category_origin='user',
    category_reasons_json=NULL,category_confidence=NULL,ai_confidence=NULL,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')
-   WHERE workspace_id=? AND id=? AND category_id IS NULL AND category_source IS NOT 'user'`);
-      for (const item of items) if (update.run(category, ws, item.id).changes !== 1) conflict();
+   WHERE workspace_id=? AND id=? AND category_id IS ? AND category_source IS NOT 'user'`);
+      for (const item of items)
+        if (update.run(category, ws, item.id, item.category).changes !== 1) conflict();
       const token = "merchant-" + randomUUID();
       const after = rows(
         ws,
@@ -219,8 +370,10 @@ export function applyMerchantGroup(
       if (after.length !== items.length) conflict();
       const snapshot: Snapshot = {
         actor,
-        before: items.map(({ id, source, origin, reasons, confidence, ai }) => ({
+        guard: [...guard],
+        before: items.map(({ id, category, source, origin, reasons, confidence, ai }) => ({
           id,
+          category,
           source,
           origin,
           reasons,
@@ -257,6 +410,7 @@ export function undoMerchantGroup(ws: number, actor: number, token: string) {
       const snap = JSON.parse(saved.data) as Snapshot;
       if (
         snap.actor !== actor ||
+        rows(ws, snap.guard, true).length !== snap.guard.length ||
         digest(
           rows(
             ws,
@@ -267,18 +421,27 @@ export function undoMerchantGroup(ws: number, actor: number, token: string) {
       )
         conflict();
       const restore =
-        db.prepare(`UPDATE transactions SET category_id=NULL,category_source=?,category_origin=?,category_reasons_json=?,
+        db.prepare(`UPDATE transactions SET category_id=?,category_source=?,category_origin=?,category_reasons_json=?,
     category_confidence=?,ai_confidence=?,updated_at=datetime('now') WHERE id=? AND workspace_id=? AND category_id=? AND category_source='user'`);
       for (const r of snap.before)
         if (
-          restore.run(r.source, r.origin, r.reasons, r.confidence, r.ai, r.id, ws, snap.category)
-            .changes !== 1
+          restore.run(
+            r.category,
+            r.source,
+            r.origin,
+            r.reasons,
+            r.confidence,
+            r.ai,
+            r.id,
+            ws,
+            snap.category,
+          ).changes !== 1
         )
           conflict();
-      if (snap.learned)
+      for (const learned of snap.learned)
         db.prepare(
           "DELETE FROM merchant_categories WHERE workspace_id=? AND merchant_key=? AND category_id=? AND id=?",
-        ).run(ws, snap.learned.key, snap.category, snap.learned.id);
+        ).run(ws, learned.key, snap.category, learned.id);
       db.prepare("DELETE FROM reconcile_undo WHERE workspace_id=? AND token=?").run(ws, token);
       return { count: snap.before.length };
     })

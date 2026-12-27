@@ -9,13 +9,15 @@ vi.mock("@/lib/api/core", () => ({
   fetchJSON: vi.fn(),
   jsonBody: (method: string, body: unknown) => ({ method, body }),
 }));
-it("requires selection and confirmation, offers opt-in memory and undo", async () => {
+it("requires selection and confirmation, defaults to all accounts and future learning and undo", async () => {
   const user = userEvent.setup();
   const data = {
     categories: [
       { id: 1, kind: "expense", name: "Test category" },
       { id: 2, kind: "income", name: "Income only" },
     ],
+    version: "version",
+    others: [],
     learned: [],
     groups: [
       {
@@ -23,7 +25,10 @@ it("requires selection and confirmation, offers opt-in memory and undo", async (
         kind: "expense",
         revision: "one",
         count: 4,
-        canRemember: true,
+        automatic: 0,
+        sourceId: "abc",
+        rank: 0,
+        identity: "merchant",
         label: "Example",
         first: "2025-01-01",
         last: "2026-01-01",
@@ -43,14 +48,32 @@ it("requires selection and confirmation, offers opt-in memory and undo", async (
   await user.click(await screen.findByText("ספק Test"));
   expect(screen.queryByText("Income only")).toBeNull();
   expect(screen.getByText("rules.groupApply")).toBeDisabled();
-  expect(screen.getByRole("checkbox")).not.toBeChecked();
-  await user.selectOptions(screen.getByRole("combobox"), "1");
-  await user.click(screen.getByRole("checkbox"));
+  expect(screen.getByLabelText("rules.groupRemember")).toBeChecked();
+  expect(screen.getByLabelText("rules.groupAuto")).not.toBeChecked();
+  expect(screen.getByLabelText("rules.groupPast")).toBeChecked();
+  expect(screen.getByLabelText("rules.groupScope")).toHaveValue("all");
+  expect(screen.getByLabelText("rules.groupMatch")).toHaveValue("merchant");
+  await user.selectOptions(screen.getByLabelText("rules.setCategory"), "1");
+  await user.selectOptions(screen.getByLabelText("rules.groupScope"), "selected");
+  await user.click(screen.getByLabelText("Example"));
+  expect(screen.getByText("rules.groupSave")).toBeDisabled();
+  await user.selectOptions(screen.getByLabelText("rules.groupScope"), "all");
   expect(load).toHaveBeenCalledTimes(1);
   await user.click(screen.getByText("rules.groupApply"));
   expect(load).toHaveBeenNthCalledWith(2, "/api/rules/merchants", {
     method: "POST",
-    body: { revision: "one", category: 1, remember: true },
+    body: {
+      revision: "one",
+      category: 1,
+      remember: true,
+      selection: expect.objectContaining({
+        scope: "all",
+        mode: "merchant",
+        past: true,
+        automatic: false,
+        version: "version",
+      }),
+    },
   });
   await user.click(await screen.findByText("rules.groupUndo"));
   expect(load).toHaveBeenNthCalledWith(4, "/api/rules/merchants", {

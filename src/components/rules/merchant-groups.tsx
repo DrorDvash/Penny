@@ -1,5 +1,6 @@
 "use client";
 
+import { selectionPlan, type Selection } from "@/lib/merchant-selection";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,21 @@ export function MerchantGroups() {
   return <GroupList key={JSON.stringify([ws, profile])} />;
 }
 
+const defaults: Selection = {
+  version: "",
+  scope: "all",
+  mode: "merchant",
+  sources: [],
+  text: "",
+  past: true,
+  automatic: false,
+};
+const modes = {
+  merchant: "groupVariants",
+  exact: "groupExact",
+  contains: "groupContains",
+} as const;
+const selectStyle = "min-h-11 w-full min-w-0 rounded-xl border border-interactive bg-card px-3";
 function GroupList() {
   const t = useTranslations("rules");
   const cat = useTranslations("categoriesSeeded");
@@ -30,23 +46,45 @@ function GroupList() {
   const [limit, setLimit] = useState(15);
   const [selected, select] = useState<Group>();
   const [category, setCategory] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [choice, change] = useState(defaults);
+  const [showAll, toggleAll] = useState(false);
+  const [duplicate, setDuplicate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [history, setHistory] = useState<{ token: string; label: string }[]>([]);
   const [notice, setNotice] = useState("");
   const last = history.at(-1);
-  const matches =
-    data?.groups.filter((g) =>
-      [g.label, g.description].some((text) =>
-        text.toLowerCase().includes(search.trim().toLowerCase()),
-      ),
-    ) ?? [];
-
+  const all = data ? [...data.groups, ...data.others] : [];
+  const grouped = new Map<string, Group[]>();
+  for (const g of all) {
+    const key = g.kind + g.identity;
+    const list = grouped.get(key) ?? [];
+    list.push(g);
+    grouped.set(key, list);
+  }
+  const term = search.trim().toLowerCase();
+  const matches = [...grouped.values()]
+    .map((list) => {
+      const group = list.find(
+        (g) => g.description.toLowerCase().includes(term) || g.label.toLowerCase().includes(term),
+      );
+      return { group, list, total: list.reduce((n, g) => n + g.count, 0) };
+    })
+    .filter(({ group, total }) => group && (total || showAll))
+    .sort((a, b) => b.total - a.total);
+  const plan = selected && selectionPlan(all, selected, choice);
+  const accounts = [...new Map(plan?.matches.map((g) => [g.sourceId, g.label])).entries()];
+  function edit(delta: Partial<Selection>) {
+    change((c) => ({ ...c, ...delta }));
+    setDuplicate(false);
+  }
   function choose(group?: Group) {
     select(group);
     setCategory("");
-    setRemember(false);
+    setRemember(true);
+    setDuplicate(false);
+    change({ ...defaults, version: data?.version ?? "", sources: group ? [group.sourceId] : [] });
   }
   async function refresh(action?: "apply" | "undo", forget?: string) {
     if (busy) return;
@@ -60,10 +98,15 @@ function GroupList() {
       } else if (action === "apply" && selected && category) {
         const result = await fetchJSON<{ token: string; count: number }>(
           url,
-          jsonBody("POST", { revision: selected.revision, category: Number(category), remember }),
+          jsonBody("POST", {
+            revision: selected.revision,
+            category: Number(category),
+            remember,
+            selection: choice,
+          }),
         );
         setHistory((h) => [...h, { token: result.token, label: selected.description }]);
-        setNotice(t("groupDone", { count: result.count }));
+        setNotice(result.count ? t("groupDone", { count: result.count }) : t("groupSaved"));
       } else if (action === "undo" && last) {
         await fetchJSON(url, jsonBody("POST", { token: last.token }));
         setHistory((h) => h.slice(0, -1));
@@ -72,7 +115,11 @@ function GroupList() {
       if (action) void cache.invalidateQueries();
       choose();
       setData(await fetchJSON<Preview>(url, { cache: "no-store" }));
-    } catch {
+    } catch (e) {
+      if (e && typeof e === "object" && "code" in e && e.code === "saved_choice") {
+        setDuplicate(true);
+        return;
+      }
       setData(undefined);
       choose();
       setError(true);
@@ -104,6 +151,21 @@ function GroupList() {
             {t(data ? "groupRefresh" : "groupOpen")}
           </Button>
         </div>
+        {data && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              className="size-5"
+              type="checkbox"
+              checked={showAll}
+              disabled={busy}
+              onChange={(e) => {
+                toggleAll(e.target.checked);
+                choose();
+              }}
+            />
+            {t("groupShowAll")}
+          </label>
+        )}
         {error && <p role="alert">{t("groupError")}</p>}
         <div role="status" className="text-sm">
           {notice}
@@ -127,7 +189,8 @@ function GroupList() {
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2"
               >
                 <div className="min-w-0 break-all">
-                  <bdi>{g.description}</bdi> · <bdi>{g.label}</bdi> · {t(g.kind)} ·{" "}
+                  <bdi>{g.description}</bdi> · <bdi>{g.label ?? t("groupAll")}</bdi> ·{" "}
+                  {t(modes[g.mode])} · {t(g.kind)} ·{" "}
                   {translateCategoryName(
                     data.categories.find((c) => c.id === g.category)?.name ?? "",
                     cat,
@@ -148,8 +211,9 @@ function GroupList() {
         {data && !busy && !matches.length && <p>{t("groupEmpty")}</p>}
         {data && (
           <ul className="min-w-0 divide-y divide-border">
-            {matches.slice(0, limit).map((g) => {
-              const open = selected === g;
+            {matches.slice(0, limit).map(({ group: g, list, total }) => {
+              if (!g) return null;
+              const open = selected && list.includes(selected);
               const target = data.categories.find((c) => String(c.id) === category);
               return (
                 <li key={g.revision} className="min-w-0 py-2">
@@ -163,27 +227,109 @@ function GroupList() {
                     <span className="min-w-0">
                       <bdi className="block break-words font-medium">{g.description}</bdi>
                       <span className="text-xs text-muted-foreground">
-                        <bdi>{g.label}</bdi> · {t(g.kind)}
+                        {t(g.kind)} · {t("groupDates", { count: total })}
                       </span>
                     </span>
-                    <span className="rounded-full bg-selection px-3 py-1 text-sm font-bold tabular-nums">
-                      {g.count}
+                    <span className="shrink-0 rounded-full bg-selection px-3 py-1 text-sm font-bold tabular-nums">
+                      {t("groupAccounts", { count: new Set(list.map((r) => r.sourceId)).size })}
                     </span>
                   </button>
-                  {open && (
-                    <div className="grid min-w-0 gap-3 rounded-xl bg-muted p-3 text-sm">
-                      <p>
-                        {t("groupDates", { count: g.count })} ·{" "}
-                        <bdi dir="ltr">
-                          {g.first}
-                          {g.last !== g.first ? " – " + g.last : ""}
-                        </bdi>
-                      </p>
+                  {open && plan && (
+                    <fieldset
+                      disabled={busy}
+                      className="grid min-w-0 gap-3 rounded-xl bg-muted p-3 text-sm"
+                    >
+                      <label className="grid min-w-0 gap-1">
+                        {t("groupAnchor")}
+                        <select
+                          className={selectStyle}
+                          value={selected.revision}
+                          onChange={(e) => {
+                            const next = list.find((r) => r.revision === e.target.value)!;
+                            select(next);
+                            edit({ sources: [next.sourceId], text: "" });
+                          }}
+                        >
+                          {list.map((r) => (
+                            <option key={r.revision} value={r.revision}>
+                              {r.label} · {r.description}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="grid min-w-0 gap-1">
+                        {t("groupScope")}
+                        <select
+                          className={selectStyle}
+                          value={choice.scope}
+                          onChange={(e) => edit({ scope: e.target.value as Selection["scope"] })}
+                        >
+                          <option value="all">{t("groupAll")}</option>
+                          <option value="selected">{t("groupSelected")}</option>
+                          <option value="current">
+                            {t("groupCurrent")} · {selected.label}
+                          </option>
+                        </select>
+                      </label>
+                      {choice.scope === "selected" && (
+                        <div className="grid gap-2">
+                          {accounts.map(([id, label]) => (
+                            <label key={id} className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                className="size-5 shrink-0"
+                                checked={choice.sources.includes(id)}
+                                onChange={(e) =>
+                                  edit({
+                                    sources: e.target.checked
+                                      ? [...choice.sources, id]
+                                      : choice.sources.filter((x) => x !== id),
+                                  })
+                                }
+                              />
+                              <bdi>{label}</bdi>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      <label className="grid min-w-0 gap-1">
+                        {t("groupMatch")}
+                        <select
+                          className={selectStyle}
+                          value={choice.mode}
+                          onChange={(e) =>
+                            edit({
+                              mode: e.target.value as Selection["mode"],
+                              sources: [selected.sourceId],
+                            })
+                          }
+                        >
+                          {(["merchant", "exact", "contains"] as const).map((m) => (
+                            <option key={m} value={m}>
+                              {t(modes[m])}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {choice.mode === "contains" && (
+                        <Input
+                          maxLength={120}
+                          aria-label={t("groupText")}
+                          placeholder={t("groupText")}
+                          value={choice.text}
+                          onChange={(e) =>
+                            edit({ text: e.target.value, sources: [selected.sourceId] })
+                          }
+                        />
+                      )}
                       <select
                         value={category}
                         aria-label={t("setCategory")}
                         disabled={busy}
-                        onChange={(e) => setCategory(e.target.value)}
+                        onChange={(e) => {
+                          setCategory(e.target.value);
+                          setDuplicate(false);
+                        }}
                         className="min-h-11 w-full min-w-0 rounded-xl border border-interactive bg-card px-3"
                       >
                         <option value="">{t("setCategory")}</option>
@@ -195,30 +341,64 @@ function GroupList() {
                             </option>
                           ))}
                       </select>
-                      {g.canRemember && (
-                        <label className="flex items-center gap-2">
+                      {(["past", "automatic", "remember"] as const).map((k) => (
+                        <label key={k} className="flex items-center gap-2">
                           <input
                             type="checkbox"
                             className="size-5 shrink-0"
-                            checked={remember}
-                            disabled={busy}
-                            onChange={(e) => setRemember(e.target.checked)}
+                            checked={k === "remember" ? remember : choice[k]}
+                            onChange={(e) => {
+                              if (k === "remember") {
+                                setRemember(e.target.checked);
+                                setDuplicate(false);
+                              } else edit({ [k]: e.target.checked });
+                            }}
                           />
-                          {t("groupRemember")}
+                          {t(
+                            k === "past"
+                              ? "groupPast"
+                              : k === "automatic"
+                                ? "groupAuto"
+                                : "groupRemember",
+                          )}
                         </label>
-                      )}
-                      {target && (
-                        <p>
-                          {t("groupConfirm", {
-                            count: g.count,
-                            category: translateCategoryName(target.name, cat),
-                          })}
-                        </p>
-                      )}
-                      <Button disabled={busy || !target} onClick={() => refresh("apply")}>
-                        {t("groupApply")}
+                      ))}
+                      <div aria-live="polite" className="grid min-w-0 gap-1 rounded-xl bg-card p-3">
+                        <strong>{t("groupPreview", { count: plan.count })}</strong>
+                        {!plan.valid && <p>{t("groupInvalid")}</p>}
+                        {plan.protectedCount > 0 && (
+                          <p>{t("groupProtected", { count: plan.protectedCount })}</p>
+                        )}
+                        <ul className="max-h-40 overflow-auto">
+                          {plan.selected
+                            .filter((r) => plan.eligible(r) > 0)
+                            .map((r) => (
+                              <li key={r.revision} className="break-words py-1">
+                                <bdi>{r.label}</bdi> · <bdi>{r.description}</bdi> ×{" "}
+                                {plan.eligible(r)}
+                              </li>
+                            ))}
+                        </ul>
+                        {target && plan.count > 0 && (
+                          <p>
+                            {t("groupConfirm", {
+                              count: plan.count,
+                              category: translateCategoryName(target.name, cat),
+                            })}
+                          </p>
+                        )}
+                        {plan.count === 0 && remember && <p>{t("groupFuture")}</p>}
+                        {duplicate && <p role="alert">{t("groupConflict")}</p>}
+                      </div>
+                      <Button
+                        disabled={
+                          busy || !target || !plan.valid || (!plan.count && !remember) || duplicate
+                        }
+                        onClick={() => refresh("apply")}
+                      >
+                        {t(plan.count ? "groupApply" : "groupSave")}
                       </Button>
-                    </div>
+                    </fieldset>
                   )}
                 </li>
               );

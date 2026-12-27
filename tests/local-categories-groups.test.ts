@@ -1,5 +1,6 @@
 import { batchUpdateCategories } from "@/server/db/queries/transactions";
 import { applyRuleToPast, createRule, applyRulesToSyncRun } from "@/server/db/queries/rules";
+import { type Selection, selectionPlan } from "@/lib/merchant-selection";
 import { expect, it } from "vitest";
 import { getDb } from "@/server/db";
 import { setAccountShare } from "@/server/db/queries/account-shares";
@@ -58,6 +59,18 @@ function setup() {
   return { db, a, b, ws, category, add };
 }
 let counter = 0;
+function selection(ws: number, delta: Partial<Selection> = {}): Selection {
+  return {
+    version: merchantPreview(ws).version,
+    mode: "merchant",
+    scope: "all",
+    text: "",
+    sources: [],
+    past: true,
+    automatic: false,
+    ...delta,
+  };
+}
 
 it("keeps identical charges, separates accounts and kinds, learns only exact matches", () => {
   const { db, a, b, ws, category, add } = setup();
@@ -163,7 +176,12 @@ it("enforces the rules page role and workspace on preview, apply and undo", asyn
   const response = await GET(request(owner, ws));
   expect(response.status).toBe(200);
   const data = await response.json();
-  const input = { revision: data.groups[0].revision, category, remember: false };
+  const input = {
+    revision: data.groups[0].revision,
+    category,
+    remember: false,
+    selection: selection(ws),
+  };
   expect((await POST(request(viewer, ws, input))).status).toBe(403);
   expect((await POST(request(owner, other.ws, input))).status).toBe(409);
   expect((await POST(request(owner, ws, { ...input, workspaceId: other.ws }))).status).toBe(400);
@@ -205,4 +223,123 @@ it("preserves split allocations even when the parent has no manual source after 
   expect(
     db.prepare("SELECT amount_cents FROM transaction_allocations WHERE transaction_id=?").all(id),
   ).toEqual([{ amount_cents: 1000 }]);
+});
+
+it("applies recognized variants across accounts, with a stronger card exception on replay", () => {
+  const { ws, db, a, b, add, category } = setup();
+  const x = add(a, "דוגמה סניף 12"),
+    y = add(b, "דוגמה סניף 23");
+  const view = merchantPreview(ws);
+  const alt = view.categories.find((c) => c.name === "Restaurants")!.id;
+  const g = view.groups.find((r) => r.description.endsWith("23"))!;
+  const card = selection(ws, { scope: "current", past: false });
+  const future = applyMerchantGroup(ws, 1, g.revision, alt, true, card);
+  expect(future.count).toBe(0);
+  const all = merchantPreview(ws).groups;
+  const plan = selectionPlan(all, all[0], selection(ws));
+  expect(plan.count).toBe(1);
+  expect(plan.protectedCount).toBe(1);
+  const general = applyMerchantGroup(ws, 1, all[0].revision, category, true, selection(ws));
+  expect(general.count).toBe(1);
+  const nextA = add(a, "דוגמה סניף 34"),
+    nextB = add(b, "דוגמה סניף 45");
+  const read = (id: number) =>
+    db.prepare("SELECT category_id AS category FROM transactions WHERE id=?").get(id);
+  expect(categorizeWithStats(ws).sources.memory).toBe(2);
+  expect([x, y, nextA, nextB].map(read)).toEqual([
+    { category },
+    { category: null },
+    { category },
+    { category: alt },
+  ]);
+  expect(categorizeWithStats(ws).done).toBe(0);
+  expect(undoMerchantGroup(ws, 1, general.token).count).toBe(1);
+  expect(read(x)).toEqual({ category: null });
+  expect(undoMerchantGroup(ws, 1, future.token).count).toBe(0);
+  expect(merchantPreview(ws).learned).toEqual([]);
+});
+
+it("allows selected accounts, exact or literal contains, restoring automated categories only", () => {
+  const { ws, db, a, b, add, category } = setup();
+  const c = Number(
+    db
+      .prepare(
+        "INSERT INTO accounts(workspace_id,provider,kind,number,label) VALUES(?,'max','card','three-5555','Third')",
+      )
+      .run(ws).lastInsertRowid,
+  );
+  const x = add(a, "Demo+ North"),
+    y = add(b, "DEMO+ South"),
+    z = add(c, "Demo+ North");
+  const manual = add(a, "Demo+ North"),
+    other = add(a, "Demoooo North"),
+    auto = add(b, "Demo+ South");
+  const prev = merchantPreview(ws).categories.find((c) => c.name === "Restaurants")!.id;
+  db.prepare(
+    "UPDATE transactions SET category_id=?,category_source='user',category_origin='user' WHERE id=?",
+  ).run(prev, manual);
+  db.prepare(
+    "UPDATE transactions SET category_id=?,category_source='ai',category_origin='dictionary',category_confidence=0.8 WHERE id=?",
+  ).run(prev, auto);
+  const view = merchantPreview(ws),
+    groups = [...view.groups, ...view.others];
+  const anchor = groups.find((g) => g.description === "Demo+ North" && !g.label.includes("5555"))!;
+  const second = groups.find((g) => g.description === "DEMO+ South")!;
+  expect(selectionPlan(groups, anchor, selection(ws, { mode: "exact" })).count).toBe(2);
+  const opts = selection(ws, {
+    scope: "selected",
+    sources: [anchor.sourceId, second.sourceId],
+    mode: "contains",
+    text: "demo+",
+  });
+  expect(selectionPlan(groups, anchor, opts).count).toBe(2);
+  expect(() =>
+    applyMerchantGroup(ws, 1, anchor.revision, category, true, { ...opts, sources: [] }),
+  ).toThrow();
+  expect(() =>
+    applyMerchantGroup(ws, 1, anchor.revision, category, true, { ...opts, text: "  " }),
+  ).toThrow();
+  const change = applyMerchantGroup(ws, 1, anchor.revision, category, true, {
+    ...opts,
+    automatic: true,
+  });
+  expect(change.count).toBe(3);
+  const read = (id: number) =>
+    (
+      db.prepare("SELECT category_id AS category FROM transactions WHERE id=?").get(id) as {
+        category: number | null;
+      }
+    ).category;
+  expect([x, y, z, manual, other, auto].map(read)).toEqual([
+    category,
+    category,
+    null,
+    prev,
+    null,
+    category,
+  ]);
+  expect(merchantPreview(ws).learned).toHaveLength(2);
+  expect(undoMerchantGroup(ws, 1, change.token).count).toBe(3);
+  expect([x, y, z, manual, other, auto].map(read)).toEqual([null, null, null, prev, null, prev]);
+  expect(merchantPreview(ws).learned).toHaveLength(0);
+  expect(
+    db.prepare("SELECT category_origin,category_confidence FROM transactions WHERE id=?").get(auto),
+  ).toEqual({ category_origin: "dictionary", category_confidence: 0.8 });
+});
+
+it("rejects a stale all-account preview and never grants a private account the saved choice", () => {
+  const { ws, a, b, add, category } = setup();
+  add(a);
+  add(b);
+  const rev = merchantPreview(ws).groups[0].revision;
+  const stale = selection(ws);
+  setAccountShare(ws, b, "private", "other");
+  expect(() => applyMerchantGroup(ws, 1, rev, category, true, stale)).toThrow();
+  expect(
+    applyMerchantGroup(ws, 1, merchantPreview(ws).groups[0].revision, category, true, selection(ws))
+      .count,
+  ).toBe(1);
+  add(a);
+  add(b);
+  expect(categorizeWithStats(ws).sources.memory).toBe(1);
 });

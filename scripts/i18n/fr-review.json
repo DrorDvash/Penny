@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: merchant grouping controls",
+  "scope": "app: merchant matching and scope",
   "reviewedAt": "2026-12-27",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "7ca49a7bed7d906b5e7e5ec91599cd3e0597432edf5172fb4150dc100be11d14",
+    "app": "c97a5d412ed3b5b01832dbe37ebbf974e8456bec194a520ceaf80b4ad64dfb2e",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

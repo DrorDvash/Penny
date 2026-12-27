@@ -18,6 +18,18 @@ const command = z.union([
       revision: z.string().regex(/^[a-f0-9]{64}$/),
       category: z.number().int().positive().safe(),
       remember: z.boolean(),
+      selection: z
+        .object({
+          version: z.string().regex(/^[a-f0-9]{64}$/),
+          mode: z.enum(["merchant", "exact", "contains"]),
+          scope: z.enum(["all", "selected", "current"]),
+          sources: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(500),
+          text: z.string().max(120),
+          past: z.boolean(),
+          automatic: z.boolean(),
+        })
+        .strict()
+        .optional(),
     })
     .strict(),
   z.object({ forget: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
@@ -49,7 +61,14 @@ export const POST = handle("rules/merchants", async (request: Request) => {
           ? forgetGroup(ws, body.forget)
           : "token" in body
             ? undoMerchantGroup(ws, actor, body.token)
-            : applyMerchantGroup(ws, actor, body.revision, body.category, body.remember),
+            : applyMerchantGroup(
+                ws,
+                actor,
+                body.revision,
+                body.category,
+                body.remember,
+                body.selection,
+              ),
       );
     })
     .immediate();
