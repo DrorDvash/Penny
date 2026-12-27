@@ -49,6 +49,16 @@ it("requires selection and confirmation, defaults to all accounts and future lea
   expect(screen.queryByText("Income only")).toBeNull();
   expect(screen.getByText("rules.groupApply")).toBeDisabled();
   expect(screen.getByLabelText("rules.groupRemember")).toBeChecked();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.getByLabelText("rules.groupMatch")).not.toBeVisible();
+  expect(screen.getByLabelText("rules.groupScope")).not.toBeVisible();
+  await user.click(screen.getByText("rules.groupPreview"));
+  expect(screen.getByText("Example")).toBeVisible();
+  await user.click(screen.getByText("rules.groupPreview"));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByText("ספק Test"));
+  await user.click(screen.getByText("rules.groupChange"));
   expect(screen.getByLabelText("rules.groupAuto")).not.toBeChecked();
   expect(screen.getByLabelText("rules.groupPast")).toBeChecked();
   expect(screen.getByLabelText("rules.groupScope")).toHaveValue("all");
@@ -58,6 +68,12 @@ it("requires selection and confirmation, defaults to all accounts and future lea
   await user.click(screen.getByLabelText("Example"));
   expect(screen.getByText("rules.groupSave")).toBeDisabled();
   await user.selectOptions(screen.getByLabelText("rules.groupScope"), "all");
+  await user.click(screen.getByLabelText("rules.groupAuto"));
+  await user.click(screen.getByText("rules.groupChange"));
+  expect(screen.getByText("rules.groupReplace")).toBeVisible();
+  await user.click(screen.getByText("rules.groupChange"));
+  await user.click(screen.getByLabelText("rules.groupAuto"));
+  await user.click(screen.getByText("rules.groupChange"));
   expect(load).toHaveBeenCalledTimes(1);
   await user.click(screen.getByText("rules.groupApply"));
   expect(load).toHaveBeenNthCalledWith(2, "/api/rules/merchants", {
