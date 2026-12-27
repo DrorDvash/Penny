@@ -1,4 +1,5 @@
 import "server-only";
+import { visibleCardRows } from "../card-exclusion";
 
 import { getDb } from "../../index";
 
@@ -24,7 +25,7 @@ export function getCurrencyUsage(
   return getDb()
     .prepare(
       `SELECT currency, SUM(tx) AS transactions, SUM(asset) AS assets FROM (
-         SELECT ${PURCHASE_CURRENCY} AS currency, 1 AS tx, 0 AS asset FROM transactions t WHERE workspace_id = ? AND deleted_at IS NULL AND ${PURCHASE_CURRENCY} IS NOT NULL AND account_number NOT IN (SELECT value FROM json_each(?))
+         SELECT ${PURCHASE_CURRENCY} AS currency, 1 AS tx, 0 AS asset FROM transactions t WHERE workspace_id = ? AND deleted_at IS NULL AND ${visibleCardRows} AND ${PURCHASE_CURRENCY} IS NOT NULL AND account_number NOT IN (SELECT value FROM json_each(?))
          UNION ALL
          SELECT UPPER(currency), 0, 1 FROM assets WHERE workspace_id = ? AND currency IS NOT NULL AND currency != ''
        ) GROUP BY currency ORDER BY transactions + assets DESC`,

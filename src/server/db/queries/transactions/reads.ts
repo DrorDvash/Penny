@@ -1,6 +1,6 @@
 import "server-only";
 import { PURCHASE_CURRENCY } from "./metadata";
-import { hiddenByCard } from "../card-exclusion";
+import { visibleCardRows } from "../card-exclusion";
 
 import { roundSums } from "@/lib/money";
 import type { TransactionWithCategory } from "@/lib/types";
@@ -89,7 +89,7 @@ export function queryTransactions(
     values.push(params.tag);
   }
   if (params.hiddenOnly) conditions.push("t.is_excluded != 0");
-  else conditions.push(`(t.is_excluded=0 OR (t.is_excluded=1 AND NOT ${hiddenByCard("t")}))`);
+  else conditions.push(visibleCardRows);
   if (params.cardId !== undefined) {
     conditions.push("t.account_id = ?");
     values.push(params.cardId);

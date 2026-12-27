@@ -6,5 +6,6 @@ export function hiddenByCard(table: "t" | "transactions") {
  AND CASE WHEN json_valid(w.value) THEN json_extract(w.value,'$.hidden') END=1
 )`;
 }
+export const visibleCardRows = `(t.is_excluded=0 OR (t.is_excluded=1 AND NOT ${hiddenByCard("t")}))`;
 // Removing an individual exclusion must still respect the card policy.
 export const individualExclusion = `CASE WHEN ?=1 THEN 1 WHEN ${hiddenByCard("transactions")} THEN 2 ELSE 0 END`;

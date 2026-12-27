@@ -2,7 +2,12 @@ import { it, expect, beforeAll } from "vitest";
 import { getDb } from "@/server/db";
 import { createWorkspace } from "@/server/db/queries/workspaces";
 import { createSyncRun } from "@/server/db/queries/sync-runs";
-import { saveSyncTransactions, queryTransactions } from "@/server/db/queries/transactions";
+import {
+  getCurrencyUsage,
+  getTransactionsSummary,
+  saveSyncTransactions,
+  queryTransactions,
+} from "@/server/db/queries/transactions";
 import { createUser, newSession } from "@/server/lib/user-access";
 import { GET, PATCH } from "@/app/api/connection-cards/route";
 import { setAccountShare } from "@/server/db/queries/account-shares";
@@ -73,6 +78,9 @@ beforeAll(() => {
 it("isolates twins, preserves manual exclusions, suppresses new imports and pending pruning only for the paused card", async () => {
   const rows = () => queryTransactions(ws, {}).transactions;
   const hidden = () => queryTransactions(ws, { hiddenOnly: true }).transactions;
+  const totals = () => getTransactionsSummary(ws, "2026-01-01", "2026-01-31").expense.total;
+  const usage = () => getCurrencyUsage(ws).find((r) => r.currency === "ILS")?.transactions;
+  expect(totals()).toBe(57);
   const manual = rows().find((r) => r.description === "Manual")!;
   setTransactionExcluded(ws, manual.id, true);
   const [first, second] = await cards();
@@ -83,6 +91,8 @@ it("isolates twins, preserves manual exclusions, suppresses new imports and pend
   expect((await update(first, "active")).status).toBe(409);
   expect(rows().map((r) => r.description)).toEqual(["Second"]);
   expect(hidden()).toHaveLength(2);
+  expect(totals()).toBe(19);
+  expect(usage()).toBe(1);
   setTransactionExcluded(ws, manual.id, false);
   expect(hidden()).toHaveLength(2);
   setTransactionExcluded(ws, manual.id, true);
@@ -95,6 +105,8 @@ it("isolates twins, preserves manual exclusions, suppresses new imports and pend
   expect(hidden()).toHaveLength(3);
   expect((await update((await cards())[0], "active")).status).toBe(200);
   expect(hidden().map((r) => r.id)).toEqual([manual.id]);
+  expect(totals()).toBe(76);
+  expect(usage()).toBe(6);
   expect(sync([row(a, "Third"), row(a, "Ignored")]).added).toBe(1);
   expect(rows().filter((r) => r.description === "Third")).toHaveLength(1);
   expect(rows().filter((r) => r.description === "Ignored")).toHaveLength(1);

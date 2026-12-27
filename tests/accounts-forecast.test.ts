@@ -118,15 +118,19 @@ describe("buildAccountsForecast", () => {
 
 it("keeps external card purchases without charging a connected bank or silently inferring one", async () => {
   const { EXTERNAL_BANK } = await import("@/lib/balance-forecast");
+  const { computeCashAhead } = await import("@/server/insights/cash-ahead");
+  const due = () => computeCashAhead(workspace, "2026-01-15").billsDue;
   addCard("outside", "max", "2026-01-15", -330);
   const bills = () => forecast.buildAccountsForecast(workspace, "2026-01-15", 30)!;
   expect(bills().events.some((e) => e.card === "outside")).toBe(true);
+  const original = due();
   expect(forecast.saveCardBankMapping(workspace, "outside", EXTERNAL_BANK)).toBe(true);
   expect(bills().cardBanks.find((l) => l.card === "outside")).toMatchObject({
     bank: EXTERNAL_BANK,
     inferred: false,
   });
   expect(bills().events.some((e) => e.card === "outside")).toBe(false);
+  expect(due()).toBe(original - 330);
   expect(forecast.externallyPaidCards(workspace).has("outside")).toBe(true);
   expect(forecast.saveCardBankMapping(workspace, "outside", null)).toBe(true);
   expect(bills().events.some((e) => e.card === "outside")).toBe(true);

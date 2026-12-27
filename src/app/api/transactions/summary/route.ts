@@ -1,3 +1,4 @@
+import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { handle } from "@/server/lib/api-error";
 import { isISODate } from "@penny/core/dates";
 import { NextResponse } from "next/server";
@@ -14,7 +15,7 @@ export const GET = handle("transactions/summary", async (request: Request) => {
   if (!from || !to) {
     return NextResponse.json({ error: "from and to are required" }, { status: 400 });
   }
-  if (!isISODate(from) || !isISODate(to)) {
+  if (!isISODate(from) || !isISODate(to) || from > to) {
     return NextResponse.json({ error: "from and to must be YYYY-MM-DD" }, { status: 400 });
   }
 
@@ -25,6 +26,7 @@ export const GET = handle("transactions/summary", async (request: Request) => {
 
   return NextResponse.json(
     getTransactionsSummary(workspaceId, from, to, {
+      excludeAccountNumbers: viewerHiddenRows(request, workspaceId),
       credentialIds: credentialIds.length > 0 ? credentialIds : undefined,
     }),
   );
