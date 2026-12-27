@@ -15,15 +15,11 @@ import {
 } from "@/server/db/queries/bank-credentials";
 import { getAppSettings, getWorkspaceSetting } from "@/server/db/queries/settings";
 import { createSyncRun, completeSyncRun, failSyncRun } from "@/server/db/queries/sync-runs";
-import {
-  saveSyncTransactions,
-  withoutKnownIdentifiers,
-  getUncategorizedIdsByKind,
-} from "@/server/db/queries/transactions";
+import { saveSyncTransactions, withoutKnownIdentifiers } from "@/server/db/queries/transactions";
 import { applyMerchantRulesToSyncRun } from "@/server/db/queries/excluded-merchants";
 import { applyRulesToSyncRun } from "@/server/db/queries/rules";
 import { reconcileFlows } from "@/server/finance/pairing";
-import { categorizeLocally } from "./categorize-local";
+import { categorizeWithStats } from "./categorize-local";
 import { categorizeWithAI } from "./ai-categorize";
 import { hapoalimChannel, usesHapoalimSms } from "./hapoalim-sms";
 import { scrapeBankIsolated } from "@/server/scrapers/isolate";
@@ -101,6 +97,7 @@ export interface WorkspaceSummary {
   updated: number;
   categorized: number;
   aiWarning: string | null;
+  categoryStats?: ReturnType<typeof categorizeWithStats>["sources"] & { ai: number };
   /** Post-process jobs the manual route should execute inline, one per credential. */
   postProcessJobs: { syncRunId: number; jobId: number }[];
 }
@@ -678,7 +675,9 @@ export async function syncWorkspace(
 
   let aiWarning: string | null = null;
   // Memory and the merchant dictionary first, with or without AI.
-  let categorized = categorizeLocally(workspaceId);
+  const local = categorizeWithStats(workspaceId);
+  const categoryStats = { ...local.sources, ai: 0 };
+  let categorized = local.done;
 
   // A key that won't decrypt (say, after restoring someone else's backup) skips categorizing, not the whole sync.
   let aiProvider: ReturnType<typeof createAIProvider> = null;
@@ -686,14 +685,11 @@ export async function syncWorkspace(
     aiProvider = createAIProvider();
   } catch (err) {
     logError("sync/ai-provider", err);
+    aiWarning = "AI provider not connected.";
   }
-  // Without AI, warn only when memory and the dictionary left something uncategorized.
-  if (
-    !aiProvider &&
-    (getUncategorizedIdsByKind(workspaceId, "expense").length > 0 ||
-      getUncategorizedIdsByKind(workspaceId, "income").length > 0)
-  ) {
-    aiWarning = "AI provider not connected — new transactions weren't auto-categorized.";
+  // A deliberately disabled provider is normal. Only flag a configured provider that failed.
+  if (!aiProvider && settings.aiProvider !== "none" && categoryStats.unmatched > 0) {
+    aiWarning = "AI provider not connected.";
   }
   if (aiProvider) {
     if (settings.aiProvider === "ollama") {
@@ -717,6 +713,7 @@ export async function syncWorkspace(
       });
 
       const ai = await categorizeWithAI(workspaceId, 8, aiProvider);
+      categoryStats.ai = ai.categorized;
       categorized += ai.categorized;
       aiWarning = ai.warning;
     }
@@ -730,6 +727,7 @@ export async function syncWorkspace(
     added: totalAdded,
     updated: totalUpdated,
     categorized,
+    categoryStats,
     aiWarning,
     postProcessJobs,
   };

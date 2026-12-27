@@ -23,6 +23,11 @@ import {
  * AI, when connected, only sees what is left.
  */
 export function categorizeLocally(workspaceId: number): number {
+  return categorizeWithStats(workspaceId).done;
+}
+
+export function categorizeWithStats(workspaceId: number) {
+  const sources = { memory: 0, dictionary: 0, pattern: 0, generic: 0, unmatched: 0 };
   let done = 0;
   const mode = getAppSettings(workspaceId).categorizationMode;
   for (const kind of ["expense", "income"] as const) {
@@ -37,6 +42,7 @@ export function categorizeLocally(workspaceId: number): number {
       }),
     );
     const txns = getTransactionsForCategorization(workspaceId, ids);
+    sources.generic += ids.length - txns.length;
     const memory = lookupMerchantCategoriesBulk(
       workspaceId,
       txns.map((t) => t.description),
@@ -79,7 +85,16 @@ export function categorizeLocally(workspaceId: number): number {
         { categories, memoryCategories },
       );
       const plan = planCategorization(decision, mode);
-      if (plan.categoryId == null) continue;
+      if (plan.categoryId == null) {
+        sources.unmatched++;
+        continue;
+      }
+      if (
+        decision.source === "memory" ||
+        decision.source === "dictionary" ||
+        decision.source === "pattern"
+      )
+        sources[decision.source]++;
       const reasons = plan.needsReview
         ? [...decision.reasons, { code: "suggestedForReview" as const }]
         : decision.reasons;
@@ -99,5 +114,5 @@ export function categorizeLocally(workspaceId: number): number {
     if (learned.length) incrementMerchantHits(workspaceId, learned);
     done += updates.length;
   }
-  return done;
+  return { done, sources };
 }

@@ -25,12 +25,26 @@ export interface ProviderRow {
   syncRunId?: number;
 }
 
+export interface SyncSummary {
+  added: number;
+  updated: number;
+  categorized: number;
+  categoryStats?: {
+    memory: number;
+    dictionary: number;
+    pattern: number;
+    ai: number;
+    generic: number;
+    unmatched: number;
+  };
+}
+
 interface SyncProgressDialogProps {
   open: boolean;
   rows: ProviderRow[];
   stage: string | null;
   done: boolean;
-  summary: { added: number; updated: number; categorized: number } | null;
+  summary: SyncSummary | null;
   aiWarning?: string | null;
   onClose: () => void;
   onSubmitOtp?: (syncRunId: number, code: string) => Promise<void>;
@@ -53,6 +67,8 @@ export function SyncProgressDialog({
   onSubmitOtp,
 }: SyncProgressDialogProps) {
   const t = useTranslations("syncDialog");
+  const stats = summary?.categoryStats;
+  const unmatched = stats ? Math.max(0, stats.unmatched - stats.ai) : 0;
 
   return (
     <Dialog
@@ -103,6 +119,14 @@ export function SyncProgressDialog({
               <Divider />
               <SummaryStat label={t("statCategorized")} value={summary.categorized} />
             </div>
+            {stats && (
+              <div className="mt-3 space-y-1 text-center text-xs text-muted-foreground">
+                {summary.categorized > 0 && <p>{t("categorySources", stats)}</p>}
+                {(stats.generic > 0 || unmatched > 0) && (
+                  <p>{t("categoryRemaining", { generic: stats.generic, unmatched })}</p>
+                )}
+              </div>
+            )}
           </div>
         )}
 

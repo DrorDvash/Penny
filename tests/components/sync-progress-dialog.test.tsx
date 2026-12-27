@@ -124,6 +124,21 @@ describe("SyncProgressDialog", () => {
     }
   });
 
+  it("shows local results and remaining reasons without prompting to connect AI", () => {
+    renderDialog({
+      done: true,
+      summary: {
+        added: 0,
+        updated: 3,
+        categorized: 1,
+        categoryStats: { dictionary: 1, pattern: 0, memory: 0, ai: 0, generic: 1, unmatched: 1 },
+      },
+    });
+    expect(screen.getByText("syncDialog.categorySources")).toBeInTheDocument();
+    expect(screen.getByText("syncDialog.categoryRemaining")).toBeInTheDocument();
+    expect(screen.queryByText("syncDialog.titleSkipped")).not.toBeInTheDocument();
+  });
+
   it("shows the skipped title, warning copy and AI link", () => {
     renderDialog({ done: true, aiWarning: "no key" });
     expect(screen.getByText("syncDialog.titleSkipped")).toBeInTheDocument();

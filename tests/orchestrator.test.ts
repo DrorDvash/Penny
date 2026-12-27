@@ -650,13 +650,43 @@ describe("categorizing after a sync", () => {
         .get(ws) as { name: string }
     ).name;
 
-  it("without AI, warns when something was left uncategorized", async () => {
+  it("categorizes historical FX and shekel aliases even when this sync brings no rows", async () => {
+    const id = creds.saveBankCredentials(ws, "cal", { username: "fixture", password: "fixture" });
+    const run = db
+      .prepare(
+        "INSERT INTO sync_runs (workspace_id,provider,credential_id,started_at,status,scrape_from_date) VALUES (?,'cal',?,'2020-01-01','completed','2020-01-01')",
+      )
+      .run(ws, id);
+    for (const code of ["USD", "₪"]) {
+      db.prepare(
+        `INSERT INTO transactions
+          (workspace_id,account_number,date,processed_date,original_amount,original_currency,
+           charged_amount,charged_currency,description,type,status,provider,sync_run_id,dedup_hash,kind)
+          VALUES (?,'FX-TEST','2020-01-02','2020-01-02',-12,?,-12,?,'שופרסל דיל','normal','completed','cal',?,?,'expense')`,
+      ).run(ws, code, code, run.lastInsertRowid, "fx-test-" + code);
+    }
+    fake.scrapeBank = async () => ok([]);
+    const first = await sync();
+    expect(first.added).toBe(0);
+    expect(first.categoryStats?.dictionary).toBeGreaterThanOrEqual(2);
+    expect(first.aiWarning).toBeNull();
+    expect(
+      db
+        .prepare(
+          "SELECT COUNT(*) FROM transactions WHERE sync_run_id=? AND category_origin='dictionary'",
+        )
+        .pluck()
+        .get(run.lastInsertRowid),
+    ).toBe(2);
+    expect((await sync()).categorized).toBe(0);
+  });
+
+  it("without AI, reports unmatched rows without a false failure", async () => {
     creds.saveBankCredentials(ws, "leumi", { username: "u", password: "p" });
     fake.scrapeBank = async () => ok([txn("QWERTY UNKNOWN 1", -10, "nai-1")]);
     const s = await sync();
-    expect(s.aiWarning).toBe(
-      "AI provider not connected — new transactions weren't auto-categorized.",
-    );
+    expect(s.aiWarning).toBeNull();
+    expect(s.categoryStats?.unmatched).toBeGreaterThan(0);
   });
 
   it("a provider that cannot be built (an undecryptable API key) only skips categorizing", async () => {

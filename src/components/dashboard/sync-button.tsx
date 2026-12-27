@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { startSync, submitSyncOtp } from "@/lib/api";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
-import { SyncProgressDialog, type ProviderRow } from "./sync-progress-dialog";
+import { SyncProgressDialog, type ProviderRow, type SyncSummary } from "./sync-progress-dialog";
 
 interface SyncButtonProps {
   /** Off in the collapsed sidebar, where only the icon fits. */
@@ -30,11 +30,7 @@ export function SyncButton({
   const [rows, setRows] = useState<ProviderRow[]>([]);
   const [stage, setStage] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const [summary, setSummary] = useState<{
-    added: number;
-    updated: number;
-    categorized: number;
-  } | null>(null);
+  const [summary, setSummary] = useState<SyncSummary | null>(null);
   const [aiWarning, setAiWarning] = useState<string | null>(null);
   const cancelRef = useRef<() => void>(() => {});
 
@@ -42,9 +38,9 @@ export function SyncButton({
     if (!done || !dialogOpen) return;
     if (aiWarning || rows.some((row) => row.provider === "hapoalim" && row.status === "error"))
       return;
-    const t = setTimeout(() => setDialogOpen(false), 3500);
+    const t = setTimeout(() => setDialogOpen(false), summary?.categoryStats ? 8000 : 3500);
     return () => clearTimeout(t);
-  }, [done, dialogOpen, aiWarning, rows]);
+  }, [done, dialogOpen, aiWarning, rows, summary]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
@@ -164,7 +160,12 @@ export function SyncButton({
         const updated = (event.data.updated as number) ?? 0;
         const categorized = (event.data.categorized as number) ?? 0;
         const warning = event.data.aiWarning as string | null;
-        setSummary({ added, updated, categorized });
+        setSummary({
+          added,
+          updated,
+          categorized,
+          categoryStats: event.data.categoryStats as SyncSummary["categoryStats"],
+        });
         setStage(null);
         setDone(true);
         setSyncing(false);

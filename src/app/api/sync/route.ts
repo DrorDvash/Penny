@@ -148,6 +148,7 @@ export const POST = handle("sync", async (request: Request) => {
             added: only.added,
             updated: only.updated,
             categorized: only.categorized,
+            categoryStats: only.categoryStats,
             aiWarning: only.aiWarning,
             workspaceId: only.workspaceId,
             workspaceName: only.workspaceName,
