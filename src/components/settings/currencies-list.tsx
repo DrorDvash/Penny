@@ -43,6 +43,7 @@ export function CurrenciesList() {
     }
   };
   const rate = (n: number) => formatMoney(n, { locale, currency: "ILS", digits: 4 });
+  const localCount = q.data?.currencies.find((c) => c.currency === "ILS")?.transactions ?? 0;
   const others = (q.data?.currencies ?? []).filter((c) => c.currency !== "ILS");
   // The currencies already in use come first; every other one follows by code.
   const codes = [
@@ -69,6 +70,15 @@ export function CurrenciesList() {
             </SelectContent>
           </Select>
         </SettingRow>
+        {localCount > 0 && (
+          <Link
+            className="inline-flex min-h-11 items-center gap-2 text-accent-c underline"
+            href="/transactions?currency=ILS&period=all"
+          >
+            <bdi>ILS</bdi>
+            {t("transactions", { n: localCount })}
+          </Link>
+        )}
       </SettingCard>
       <SettingCard title={t("listTitle", { n: others.length })} description={t("listHint")}>
         {q.isError ? (
