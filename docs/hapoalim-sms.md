@@ -7,7 +7,7 @@ Penny's default Hapoalim connector opens Chromium on the server for manual verif
 - Use a single Penny server process with isolated workers, a secure browser connection and the standard workspace-scoped web UI. In separate-user mode this path requires an administrator with workspace access. The existing workspace and credential checks still apply.
 - Enabling this mode affects **all Hapoalim connections marked for manual verification**. Leave it off on installations with Hapoalim history until account identifiers and transaction matching have been reconciled. Changing provider implementations can produce duplicate rows. This change includes no migration or deduplication changes.
 - The browserless route does not fetch the Chromium connector's separate securities snapshot. Scheduled sync continues to skip manual connections.
-- A connection test is a real login if pointed at a bank. A second SMS can authorize device registration. Confirm the purpose in the bank message before proceeding. The worker discards device tokens, so another attempt can require registration again. Cancelling cannot undo an action the bank already accepted.
+- A connection test is a real login if pointed at a bank. A second SMS can authorize device registration. Confirm the purpose in the bank message before proceeding. By default, another attempt can require registration again. For a saved connection, **Remember this device** opts into encrypted storage of the device token. The bank can still request verification. Turning the setting off removes the local token. Older encrypted backups can still contain it. Cancelling cannot undo an action the bank already accepted.
 
 ## Configuration
 
@@ -46,4 +46,4 @@ The synthetic coverage fixture returns a complete short window and an unproven l
 
 A single prompt does not establish whether the login code was accepted. Version 10.1.1 can return a generic failure with a fixed step name. The worker maps known steps to localized messages for initial verification, opening a session, device identification, requesting the registration SMS, verifying it and completing registration. An explicit error in the bank response does not necessarily mean an invalid code. The worker never sends through the bank's response or dynamic message content. A prompt count alone is only a fallback. An exception without a sign-in confirmation is reported separately.
 
-The web app keeps the results dialog open on Hapoalim errors. Dismiss it after reading the message. This patch changes reporting only. It does not start a retry, retain device credentials or change verification requirements.
+The web app keeps the results dialog open on Hapoalim errors. Dismiss it after reading the message. An error does not trigger a retry or change verification requirements.
