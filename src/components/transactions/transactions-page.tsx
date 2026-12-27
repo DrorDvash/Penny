@@ -13,11 +13,11 @@ import { Segmented } from "@/components/ui/segmented";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/layout/app-shell";
 import { TransactionsTable } from "@/components/dashboard/transactions-table";
 import { MonthNav, monthKey } from "@/components/ui/month-nav";
-import { signedShekels } from "@/lib/money";
+import { ChargeTotals } from "./charge-totals";
 import { AINotConnectedBanner } from "@/components/ai-not-connected-banner";
 import { WidgetsRow } from "./widgets-row";
 import { ReviewInbox } from "./review-inbox";
@@ -42,7 +42,6 @@ import type { TransactionKindFilter } from "@/lib/api";
 import { expandCategoryFilterIds } from "@/lib/transaction-filters";
 import { nextSortState, type SortOrder, type TransactionSortField } from "@/lib/transaction-sort";
 import { getMonthRange } from "@/lib/formatters";
-import type { Locale } from "@/i18n/routing";
 
 /** ?add=1 opens the add form once (from a link or shortcut); dropped on close so a reload doesn't reopen it. */
 function dropAddParam() {
@@ -67,7 +66,7 @@ export function TransactionsPage() {
   const tReconcile = useTranslations("reconcile");
   const [cleanup, setCleanup] = useState(false);
   const [kidFilter, setKidFilter] = useState<string>("");
-  const locale = useLocale() as Locale;
+
   const [selectedDate, setSelectedDate] = useState(() => {
     const month = params.get("month");
     return month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
@@ -127,7 +126,17 @@ export function TransactionsPage() {
     return /^[A-Z]{3,5}$/.test(c) ? c : "";
   });
   const { from, to } = transactionPeriod(selectedDate, period, custom);
-  const showSummary = !!from && !currency;
+  const showSummary =
+    !!from &&
+    !currency &&
+    !search &&
+    !categoryFilter.length &&
+    !accountFilter.length &&
+    !cardId &&
+    !tagFilter &&
+    !ownerFilter &&
+    !hiddenOnly &&
+    kind === "all";
   const endMonth = monthKey(selectedDate);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -209,7 +218,7 @@ export function TransactionsPage() {
       from,
       to,
       search,
-      categoryFilter,
+      expandedCategoryIds,
       accountFilter,
       cardId,
       page,
@@ -229,6 +238,7 @@ export function TransactionsPage() {
         search: search || undefined,
         categoryIds: expandedCategoryIds,
         includeCards: "1",
+        includeTotals: "1",
         cardId,
         credentialIds: accountFilter.length > 0 ? accountFilter : undefined,
         limit: 50,
@@ -246,11 +256,6 @@ export function TransactionsPage() {
     queryKey: ["transactions-summary", from, to],
     enabled: showSummary,
     queryFn: () => getTransactionsSummary({ from, to }),
-  });
-
-  const categoriesQuery = useQuery({
-    queryKey: ["categories", kind === "income" ? "income" : "expense"],
-    queryFn: () => (kind === "income" ? getCategories("income") : getCategories("expense")),
   });
 
   const tagsQuery = useQuery({ queryKey: ["tags"], queryFn: () => getTagReport() });
@@ -390,14 +395,6 @@ export function TransactionsPage() {
               </select>
             </>
           )}
-          {showSummary && summaryQuery.data && (
-            <span className="flex items-baseline gap-1.5 text-footnote sm:hidden">
-              <span className="text-muted-foreground">{t("sumNet")}</span>
-              <bdi data-money className="font-semibold tabular-nums">
-                {signedShekels(summaryQuery.data.net, locale)}
-              </bdi>
-            </span>
-          )}
           <Segmented
             label={tReview("viewLabel")}
             value={view}
@@ -413,42 +410,12 @@ export function TransactionsPage() {
             ]}
             onChange={setView}
           />
-          {/* The month in three figures, each under its own label: what came in, what went out, what is left. */}
-          {showSummary && summaryQuery.data && (
-            <dl className="ms-auto flex flex-wrap items-end gap-x-7 gap-y-2 max-sm:hidden">
-              {(
-                [
-                  [
-                    t("sumIncome"),
-                    signedShekels(Math.abs(summaryQuery.data.income.total), locale),
-                    "text-status-on-track",
-                  ],
-                  [
-                    t("sumExpenses"),
-                    signedShekels(-Math.abs(summaryQuery.data.expense.total), locale),
-                    "",
-                  ],
-                  [
-                    t("sumNet"),
-                    signedShekels(summaryQuery.data.net, locale),
-                    summaryQuery.data.net < 0 ? "text-expense" : "",
-                  ],
-                ] as const
-              ).map(([label, value, tone]) => (
-                <div key={label}>
-                  <dt className="text-footnote text-muted-foreground">{label}</dt>
-                  <dd>
-                    <bdi
-                      data-money
-                      className={`text-xl leading-tight font-semibold tracking-tight tabular-nums ${tone}`}
-                    >
-                      {value}
-                    </bdi>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {view === "all" &&
+            !kidFilter &&
+            !transactionsQuery.isPlaceholderData &&
+            transactionsQuery.data?.totals && (
+              <ChargeTotals totals={transactionsQuery.data.totals} />
+            )}
         </div>
         {view === "review" ? (
           <ReviewInbox key={JSON.stringify(reviewScope)} scope={reviewScope} />
@@ -594,7 +561,7 @@ export function TransactionsPage() {
               accountOwners={ownersQuery.data?.accountOwners}
               transactions={transactionsQuery.data?.transactions ?? []}
               total={transactionsQuery.data?.total ?? 0}
-              categories={categoriesQuery.data ?? []}
+              categories={allCategoriesQuery.data ?? []}
               integrations={integrationsQuery.data ?? []}
               loading={tableInitialLoading}
               isFetching={transactionsQuery.isFetching}

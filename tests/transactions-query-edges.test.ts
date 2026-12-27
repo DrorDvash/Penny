@@ -705,3 +705,27 @@ it("filters original FX purchases across month boundaries without matching only 
   );
   expect(t.queryTransactions(ws, { ...filter, limit: 1, offset: 1 }).transactions[0].id).toBe(a);
 });
+
+it("sums the full visible result across pages, skipping transfers and exclusions", () => {
+  const base = { account: "fixture-total", description: "Unique total test", date: "2024-02-01" };
+  for (let i = 0; i < 51; i++) insert({ ...base, amount: -0.1 });
+  insert({ ...base, amount: 0.2, kind: "expense" });
+  insert({ ...base, amount: 6.01 });
+  insert({ ...base, amount: 90, kind: "transfer" });
+  insert({ ...base, amount: 100, excluded: true });
+  insert({ ...base, amount: 110, account: "private-test" });
+  insert({ ...base, amount: 130, description: "Does not match" });
+  const result = t.queryTransactions(ws, {
+    search: base.description,
+    excludeAccountNumbers: ["private-test"],
+    includeTotals: true,
+    offset: 50,
+    limit: 50,
+  });
+  expect(result.transactions).toHaveLength(5);
+  expect(result.totals).toEqual({
+    skipped: 2,
+    pending: 0,
+    amounts: [{ currency: "ILS", income: "601", expense: "-490", net: "111" }],
+  });
+});

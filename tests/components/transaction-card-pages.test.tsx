@@ -62,7 +62,7 @@ it("requests card details for the account and keeps rows without a card", async 
   expect(params.get("account")).toBe("1001");
 });
 
-function mountTransactions({ unavailable = false } = {}) {
+function mountTransactions({ unavailable = false, income = false } = {}) {
   const requests: URLSearchParams[] = [];
   const summaries: URLSearchParams[] = [];
   const writes: unknown[] = [];
@@ -89,7 +89,14 @@ function mountTransactions({ unavailable = false } = {}) {
       if (unavailable && searchParams.has("cardId"))
         return jsonResponse({ transactions: [], total: 0, cards: [] });
       return jsonResponse({
-        transactions: [{ ...row, card: current }],
+        transactions: [
+          { ...row, card: current, ...(income ? { kind: "income", chargedAmount: 4.01 } : {}) },
+        ],
+        totals: {
+          skipped: 0,
+          pending: 0,
+          amounts: [{ currency: "ILS", income: "900", expense: "-125", net: "775" }],
+        },
         total: 51,
         cards: [current],
         canEditCards: true,
@@ -97,6 +104,8 @@ function mountTransactions({ unavailable = false } = {}) {
     }
     if (pathname === "/api/preferences") return jsonResponse({ value: null, revision: 0 });
     if (pathname === "/api/overview") return jsonResponse({ period: { months: [] }, monthly: [] });
+    if (income && pathname === "/api/categories" && !searchParams.has("kind"))
+      return jsonResponse([{ id: 2, name: "Fixture rent", kind: "income", parentId: null }]);
     if (pathname === "/api/categories" || pathname === "/api/integrations") return jsonResponse([]);
     return jsonResponse({});
   });
@@ -168,9 +177,13 @@ it("combines original currency with a date range, validates it and clears dates 
   fireEvent.change(to, { target: { value: "01/02/2024" } });
   expect(apply).toBeDisabled();
   fireEvent.change(to, { target: { value: "23/05/2024" } });
+  (to as HTMLInputElement).focus();
+  (to as HTMLInputElement).setSelectionRange(3, 5);
+  await user.keyboard("11");
+  expect(to).toHaveValue("23/11/2024");
   await user.click(apply);
   await waitFor(() => expect(requests.at(-1)?.get("from")).toBe("2024-02-29"));
-  expect(requests.at(-1)?.get("to")).toBe("2024-05-23");
+  expect(requests.at(-1)?.get("to")).toBe("2024-11-23");
   expect(requests.at(-1)?.get("currency")).toBe("USD");
   await user.selectOptions(period, "all");
   await waitFor(() => expect(requests.at(-1)?.has("from")).toBe(false));
@@ -194,4 +207,21 @@ it("offers only used currencies, filters a saved tag and shows the full review t
   await user.click(await screen.findByText("review.tab (201)"));
   expect(await screen.findByText("review.count")).toBeVisible();
   expect(screen.getByText("1–1 / 201")).toBeVisible();
+});
+
+it("offers income categories in All and separates result and selection totals", async () => {
+  const user = userEvent.setup();
+  const { requests } = mountTransactions({ income: true });
+  expect(await screen.findByRole("group", { name: "transactions.filterTotals" })).toHaveTextContent(
+    "7.75",
+  );
+  expect(requests.at(-1)?.get("includeTotals")).toBe("1");
+  await user.click(screen.getAllByLabelText("transactions.selectRow")[0]);
+  expect(screen.getByRole("group", { name: "transactions.selectionTotals" })).toHaveTextContent(
+    "4.01",
+  );
+  const picker = screen.getByRole("combobox", {
+    name: "transactions.categoryForSelectedTransactions",
+  });
+  expect(within(picker).getByRole("option", { name: /Fixture rent/ })).toBeInTheDocument();
 });

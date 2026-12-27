@@ -758,6 +758,10 @@
     "saveFailedHe": "לא ניתן לשמור. בדקו שהקטגוריות תואמות ושהתנועות לא השתנו, ונסו שוב.",
     "headerTags": "תגיות ובעלות",
     "countChip": "תנועות",
+    "selectionTotals": "סיכום הבחירה",
+    "filterTotals": "סיכום התוצאות",
+    "includedPending": "כולל תנועות ממתינות ({count})",
+    "omittedRows": "לא נכללו בחישוב ({count}) — העברות, תנועות מוסתרות או סכומים לא מזוהים",
     "sumIncome": "הכנסות",
     "sumExpenses": "הוצאות",
     "sumNet": "נטו"

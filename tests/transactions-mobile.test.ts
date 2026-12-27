@@ -11,9 +11,12 @@ describe("transactions on a phone (I22)", () => {
     expect(page).toContain("sm:hidden");
   });
 
-  it("shows one compact net line, hides the count and keeps the day headers", () => {
-    expect(page).toContain('{t("sumNet")}');
-    expect(page).toContain("signedShekels(summaryQuery.data.net, locale)");
+  it("shows compact filtered totals, hides the count and keeps the day headers", () => {
+    const totals = readFileSync("src/components/transactions/charge-totals.tsx", "utf8");
+    expect(page).toContain("<ChargeTotals totals={transactionsQuery.data.totals}");
+    expect(totals).toContain('t("sumNet")');
+    expect(totals).toContain("text-xs sm:text-sm");
+    expect(totals).toContain("flex-wrap");
     expect(table).toContain("max-sm:hidden");
     expect(table).toContain("dayHeading(day.date)");
   });

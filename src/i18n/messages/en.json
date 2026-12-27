@@ -758,6 +758,10 @@
     "saveFailedHe": "Could not save",
     "headerTags": "Tags & owner",
     "countChip": "transactions",
+    "selectionTotals": "Selection totals",
+    "filterTotals": "Result totals",
+    "includedPending": "Includes pending transactions ({count})",
+    "omittedRows": "Omitted ({count}) — transfers, hidden rows or unknown amounts",
     "sumIncome": "Income",
     "sumExpenses": "Expenses",
     "sumNet": "Net"

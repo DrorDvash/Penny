@@ -57,6 +57,7 @@ export function getTransactions(params: {
   /** One bank account or card, by its account number. */
   account?: string;
   includeCards?: "1";
+  includeTotals?: "1";
   cardId?: number;
 }) {
   const searchParams = new URLSearchParams();
@@ -71,6 +72,7 @@ export function getTransactions(params: {
   return fetchJSON<{
     transactions: TransactionWithCategory[];
     total: number;
+    totals?: import("../transaction-totals").TransactionTotals;
     cards?: TransactionCard[];
     canEditCards?: boolean;
   }>(`/api/transactions?${searchParams}`);

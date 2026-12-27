@@ -1,5 +1,7 @@
 "use client";
 
+import { ChargeTotals } from "../transactions/charge-totals";
+import { transactionTotals } from "@/lib/transaction-totals";
 import { Button } from "@/components/ui/button";
 import { OwnerPicker } from "@/components/transactions/owner-picker";
 import { translateCategoryName } from "@/lib/i18n-data";
@@ -58,6 +60,7 @@ export function TransactionsBulkBar({ table }: { table: TransactionsTableState }
           <span className="text-sm">
             {selected.length} {t("selected")}
           </span>
+          <ChargeTotals selected totals={transactionTotals(table.selectedRows)} />
           <select
             aria-label={t("categoryForSelectedTransactions")}
             className="min-h-11 rounded-lg border bg-background px-2"

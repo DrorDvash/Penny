@@ -1,4 +1,5 @@
 import "server-only";
+import { transactionTotals, type TotalRow, type TransactionTotals } from "@/lib/transaction-totals";
 import { billedUnit } from "@/server/db/currency-sql";
 
 import { PURCHASE_CURRENCY } from "./metadata";
@@ -20,7 +21,7 @@ import {
 export function queryTransactions(
   workspaceId: number,
   params: QueryParams,
-): { transactions: TransactionWithCategory[]; total: number } {
+): { transactions: TransactionWithCategory[]; total: number; totals?: TransactionTotals } {
   const db = getDb();
   const conditions: string[] = ["t.workspace_id = ?", "t.deleted_at IS NULL"];
   const values: (string | number)[] = [workspaceId];
@@ -144,6 +145,19 @@ export function queryTransactions(
       return txn;
     }),
     total: countRow.total,
+    ...(params.includeTotals
+      ? {
+          totals: transactionTotals(
+            db
+              .prepare(
+                `SELECT t.charged_amount AS chargedAmount,
+          t.charged_currency AS chargedCurrency, t.original_currency AS originalCurrency,
+          t.kind, t.status, t.is_excluded AS isExcluded FROM transactions t ${where}`,
+              )
+              .iterate(...values) as Iterable<TotalRow>,
+          ),
+        }
+      : {}),
   };
 }
 

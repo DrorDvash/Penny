@@ -78,10 +78,14 @@ export function PeriodPicker({
                     value={draft[k]}
                     onChange={(e) => {
                       const value = e.target.value;
-                      const digits = value.replace(/[^0-9]/g, "").slice(0, 8);
-                      const formatted = digits
-                        .replace(/^(\d{2})(\d)/, "$1/$2")
-                        .replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
+                      // Leave existing separators in place while editing a single segment.
+                      // Rebuilding the whole date here moves the caret into the year.
+                      const formatted = value.includes("/")
+                        ? value.replace(/[^0-9/]/g, "")
+                        : value
+                            .replace(/[^0-9]/g, "")
+                            .slice(0, 8)
+                            .replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3");
                       setDraft({ ...draft, [k]: formatted });
                     }}
                   />

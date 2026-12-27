@@ -84,6 +84,7 @@ export const GET = handle("transactions", async (request: Request) => {
 
   const result = queryTransactions(workspaceId, {
     cards,
+    includeTotals: searchParams.get("includeTotals") === "1",
     currency,
     cardId: cardId ?? undefined,
     from,

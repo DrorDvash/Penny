@@ -758,6 +758,10 @@
     "saveFailedHe": "Не удалось сохранить",
     "headerTags": "Теги и ответственный",
     "countChip": "операций",
+    "selectionTotals": "Итоги выбранных операций",
+    "filterTotals": "Итоги по результатам",
+    "includedPending": "Включены ожидающие операции ({count})",
+    "omittedRows": "Исключены ({count}) — переводы, скрытые операции или неизвестные суммы",
     "sumIncome": "Доходы",
     "sumExpenses": "Расходы",
     "sumNet": "Итог"

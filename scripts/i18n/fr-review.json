@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: monthly estimate and tag filter",
+  "scope": "app transaction totals labels",
   "reviewedAt": "2026-12-27",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "ce78cb742d10c1a9a9e8a117d3589bfeb2bc3e1ace7710a8d1240e9ec0db4e07",
+    "app": "5f8c0ac0b42ef8ac6a4be36bbcdaca305cbec0b917df0ec6f9ddd70c4a71ed58",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }
