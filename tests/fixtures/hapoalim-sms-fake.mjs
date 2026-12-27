@@ -16,6 +16,24 @@ export function createScraper(options) {
       if (credentials.userCode === "no-challenge") return ok;
       const first = await options.otpCodeRetriever("ignored");
       if (first !== "001234") throw Error("synthetic rejection: " + first);
+      const failures = new Map([
+        ["first-check", "otpVerify HTTP 503"],
+        ["first-bank", "otpVerify bank error"],
+        ["session", "step1 HTTP 403"],
+        ["device-check", "arcotid private-fixture"],
+        ["second-init", "stepupInit private-fixture"],
+        ["second-bank", "stepupInit bank error"],
+        ["limited", "stepupInit HTTP 429"],
+        ["unmapped", "private-fixture otpVerify bank error"],
+      ]);
+      if (failures.has(credentials.userCode))
+        return {
+          success: false,
+          errorType: "GENERIC",
+          errorMessage: failures.get(credentials.userCode),
+        };
+      if (credentials.userCode === "blocked-request")
+        return { success: false, errorType: "WAF_BLOCKED", errorMessage: "private-fixture" };
       if (credentials.userCode === "one-challenge") return ok;
       const second = await credentials.otpCodeRetriever("ignored");
       if (second !== "009876")
@@ -24,6 +42,10 @@ export function createScraper(options) {
           errorType: "INVALID_OTP",
           errorMessage: "synthetic rejection: " + second,
         };
+      if (credentials.userCode === "registration")
+        return { success: false, errorType: "GENERIC", errorMessage: "arcotidAfter bank error" };
+      if (credentials.userCode === "unknown-second")
+        return { success: false, errorType: "GENERIC", errorMessage: "private-fixture" };
       options.onAuthFlowComplete({ longTermToken: "private-fixture", bearer: "private-fixture" });
       if (credentials.userCode === "no-accounts") return { ...ok, accounts: [] };
       if (credentials.userCode === "read-error")

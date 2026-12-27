@@ -9,8 +9,47 @@ function fail(key: SyncErrorKey): ScrapeResult {
   return { success: false, accounts: [], retryable: false, errorMessage: SYNC_ERRORS[key] };
 }
 
-function rejected(reason: unknown, authenticated: boolean, prompts: number): ScrapeResult {
+// The pinned API-direct connector reports many failures as GENERIC.
+// Map only its fixed step names. Never display arbitrary error text or headers.
+function loginStep(detail: unknown, prompts: number): SyncErrorKey {
+  if (typeof detail === "string") {
+    if (
+      /^(?:identify|verify|otpInit|otpVerify|step1|arcotid|stepupInit|stepupVerify|arcotidAfter) HTTP 429$/.test(
+        detail,
+      )
+    )
+      return "hapoalimLimited";
+    if (detail === "otpVerify bank error") return "hapoalimFirstBankError";
+    if (detail === "stepupInit bank error") return "hapoalimSecondBankError";
+    switch (detail.split(" ", 1)[0]) {
+      case "otpVerify":
+        return "hapoalimFirstCheck";
+      case "step1":
+        return "hapoalimSession";
+      case "arcotid":
+        return "hapoalimDeviceCheck";
+      case "stepupInit":
+        return "hapoalimSecondRequest";
+      case "stepupVerify":
+        return "hapoalimDevice";
+      case "arcotidAfter":
+        return "hapoalimRegistration";
+    }
+  }
+  if (prompts === 1) return "hapoalimAfterFirst";
+  if (prompts === 2) return "hapoalimAfterSecond";
+  return "hapoalimUnknown";
+}
+
+function rejected(
+  reason: unknown,
+  authenticated: boolean,
+  prompts: number,
+  detail: unknown,
+): ScrapeResult {
   switch (reason) {
+    case "WAF_BLOCKED":
+      return fail("hapoalimBlockedRequest");
     case "ACCOUNT_BLOCKED":
       return fail("accountBlocked");
     case "CHANGE_PASSWORD":
@@ -24,7 +63,7 @@ function rejected(reason: unknown, authenticated: boolean, prompts: number): Scr
     case "NETWORK_ERROR":
       return fail("network");
   }
-  return fail(authenticated ? "hapoalimRead" : "hapoalimUnknown");
+  return fail(authenticated ? "hapoalimRead" : loginStep(detail, prompts));
 }
 
 export async function scrapeHapoalimSms(
@@ -55,12 +94,13 @@ export async function scrapeHapoalimSms(
       password: credentials.password,
       otpCodeRetriever: retrieve,
     });
-    if (!result.success) return rejected(result.errorType, authenticated, prompts);
+    if (!result.success)
+      return rejected(result.errorType, authenticated, prompts, result.errorMessage);
     if (!result.accounts?.length) return fail("hapoalimNoAccounts");
     authenticated = true;
     const mapped = toScrapeResult(result);
     return mapped.success ? mapped : fail("hapoalimCoverage");
   } catch {
-    return rejected(undefined, authenticated, prompts);
+    return fail(authenticated ? "hapoalimRead" : "hapoalimException");
   }
 }

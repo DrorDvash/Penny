@@ -89,7 +89,31 @@ describe("Hapoalim SMS", () => {
     12000,
   );
   it.each([
+    ["first-check", "hapoalimFirstCheck"],
+    ["first-bank", "hapoalimFirstBankError"],
+    ["session", "hapoalimSession"],
+    ["device-check", "hapoalimDeviceCheck"],
+    ["second-init", "hapoalimSecondRequest"],
+    ["second-bank", "hapoalimSecondBankError"],
+    ["limited", "hapoalimLimited"],
+    ["unmapped", "hapoalimAfterFirst"],
+    ["blocked-request", "hapoalimBlockedRequest"],
+  ] as const)(
+    "only exposes a safe stage after the first prompt (%s)",
+    async (userCode, key) => {
+      const pending = testBank(
+        request({ ...setup, credentials: { ...setup.credentials, userCode } }),
+      );
+      await POST(request({ challengeId: await prompt(1), code: "001234" }));
+      expect(await (await pending).json()).toEqual({ success: false, message: SYNC_ERRORS[key] });
+      expect(pendingHapoalimSms(request(), 1)).toBeUndefined();
+    },
+    12000,
+  );
+  it.each([
     ["fixture", "001234", "hapoalimDevice"],
+    ["registration", "009876", "hapoalimRegistration"],
+    ["unknown-second", "009876", "hapoalimAfterSecond"],
     ["read-error", "009876", "hapoalimRead"],
     ["no-accounts", "009876", "hapoalimNoAccounts"],
     ["short-coverage", "009876", "hapoalimCoverage"],
@@ -205,7 +229,7 @@ describe("Hapoalim SMS", () => {
     const challengeId = await prompt(1);
     await POST(request({ challengeId, code: "778899" }));
     const result = await (await pending).json();
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: false, message: SYNC_ERRORS.hapoalimException });
     expect(JSON.stringify(result)).not.toMatch(/778899|synthetic rejection/);
   }, 12000);
   it("times out and removes pending challenges when the client disconnects", async () => {

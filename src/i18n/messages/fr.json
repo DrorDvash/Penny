@@ -574,6 +574,18 @@
     "showDetails": "Détails techniques"
   },
   "syncErrors": {
+    "hapoalimFirstCheck": "La connexion à Hapoalim s’est arrêtée à la vérification du premier code SMS.",
+    "hapoalimFirstBankError": "Hapoalim a renvoyé une erreur lors de la vérification du premier code SMS.",
+    "hapoalimSession": "La connexion à Hapoalim s’est arrêtée à l’ouverture de la session bancaire.",
+    "hapoalimDeviceCheck": "La connexion à Hapoalim s’est arrêtée à la vérification de l’appareil avant son enregistrement.",
+    "hapoalimSecondRequest": "La connexion à Hapoalim s’est arrêtée à la demande du code d’enregistrement de l’appareil.",
+    "hapoalimSecondBankError": "Hapoalim a renvoyé une erreur lors de la demande du code d’enregistrement de l’appareil.",
+    "hapoalimRegistration": "La connexion à Hapoalim s’est arrêtée à la fin de l’enregistrement de l’appareil après le deuxième code.",
+    "hapoalimAfterFirst": "Le connecteur Hapoalim s’est arrêté après une demande de code sans préciser l’étape en échec.",
+    "hapoalimAfterSecond": "Le connecteur Hapoalim s’est arrêté après deux demandes de code sans préciser l’étape en échec.",
+    "hapoalimLimited": "Hapoalim a limité les requêtes. Suspendez les tentatives de connexion.",
+    "hapoalimBlockedRequest": "Un contrôle de sécurité a bloqué la requête à Hapoalim.",
+    "hapoalimException": "Le connecteur Hapoalim a rencontré une erreur inattendue avant la confirmation de la connexion.",
     "hapoalimLogin": "La banque Hapoalim n’a pas pu vérifier le code de connexion.",
     "hapoalimDevice": "La banque Hapoalim n’a pas pu confirmer l’enregistrement de l’appareil avec le deuxième code.",
     "hapoalimRead": "La connexion à Hapoalim a réussi, mais Penny n’a pas pu lire les données du compte.",

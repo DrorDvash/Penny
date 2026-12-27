@@ -41,3 +41,9 @@ The settings connection test requests seven days and reports account discovery. 
 The worker translates only allowlisted outcomes. The authentication callback sets a boolean without reading its payload. A sign-in error, a second verification failure, missing accounts, an incomplete window and a failure after confirmed sign-in are distinct. A generic failure without a confirmation signal cannot prove the bank rejected a code. A failure while saving or processing may occur after a write. Check existing rows before retrying. The application never accepts partial coverage as a workaround.
 
 The synthetic coverage fixture returns a complete short window and an unproven longer window. It demonstrates one possible explanation and does not identify the cause of any live failure.
+
+## When the first prompt is followed by a failure
+
+A single prompt does not establish whether the login code was accepted. Version 10.1.1 can return a generic failure with a fixed step name. The worker maps known steps to localized messages for initial verification, opening a session, device identification, requesting the registration SMS, verifying it and completing registration. An explicit error in the bank response does not necessarily mean an invalid code. The worker never sends through the bank's response or dynamic message content. A prompt count alone is only a fallback. An exception without a sign-in confirmation is reported separately.
+
+The web app keeps the results dialog open on Hapoalim errors. Dismiss it after reading the message. This patch changes reporting only. It does not start a retry, retain device credentials or change verification requirements.
