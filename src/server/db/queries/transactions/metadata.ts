@@ -12,7 +12,7 @@ export function getTagRows(
 ): import("@/lib/tags").TagRow[] {
   return getDb()
     .prepare(
-      `SELECT tt.tag, t.personal_amount AS amount, t.date, c.name AS category
+      `SELECT tt.tag, ${billedUnit("t.")} AS currency, t.personal_amount AS amount, t.date, c.name AS category
        FROM transaction_tags tt
        JOIN transactions t ON t.id = tt.transaction_id
        LEFT JOIN categories c ON c.id = t.category_id
@@ -21,8 +21,7 @@ export function getTagRows(
     .all(workspaceId, JSON.stringify(hidden)) as import("@/lib/tags").TagRow[];
 }
 
-// Group common statement symbols for browsing only. Do not infer settlement units or FX conversions.
-export const PURCHASE_CURRENCY = `CASE ${originalUnit("t.")} WHEN '$' THEN 'USD' WHEN 'US$' THEN 'USD' WHEN '€' THEN 'EUR' ELSE ${originalUnit("t.")} END`;
+export const PURCHASE_CURRENCY = originalUnit("t.");
 /** Currencies in use: transactions by original currency plus assets, with how many of each. */
 export function getCurrencyUsage(
   workspaceId: number,

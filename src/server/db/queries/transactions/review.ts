@@ -14,13 +14,7 @@ interface CategoryInput {
   memo: string | null;
 }
 
-// Pair the charged amount with its own currency. Never guess ILS from an
-// unrecognized symbol or pass arbitrary statement text as a currency code.
-function categoryCurrency(row: CategoryInput): string {
-  const code = (row.chargedCurrency?.trim() || row.originalCurrency?.trim() || "").toUpperCase();
-  if (/^(?:ILS|NIS|₪|ש["״]?ח|שקל|שקלים)$/.test(code)) return "ILS";
-  return /^[A-Z]{3,5}$/.test(code) ? code : "XXX";
-}
+import { rowCurrency as categoryCurrency } from "@/lib/transaction-period";
 
 export function getTransactionsForCategorization(workspaceId: number, ids: number[]) {
   if (ids.length === 0) return [];

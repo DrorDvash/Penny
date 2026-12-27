@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 /** Tags/events report: total, count and dates per tag; picking one tells where the money went. */
 export function TagReport() {
   const t = useTranslations("tags");
+  const sums = useTranslations("transactions");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale();
   const [selected, setSelected] = useState<string | null>(null);
@@ -47,7 +48,10 @@ export function TagReport() {
                 )}
               >
                 <span className="font-medium">#{x.tag}</span>
-                <span className="text-lg font-semibold tabular-nums">{money(x.total)}</span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {money(x.total)}
+                  {x.omitted ? " · " + sums("ilsOnly", { count: x.omitted }) : ""}
+                </span>
                 <span className="w-full text-xs tabular-nums text-muted-foreground">
                   {t("reportMeta", { count: x.count })} ·{" "}
                   <span dir="ltr">

@@ -37,6 +37,7 @@ import type { SortOrder, TransactionSortField } from "@/lib/transaction-sort";
 export type Kind = "expense" | "income" | "transfer";
 
 export interface TransactionsTableProps {
+  totalCategories?: number[];
   merchantReview?: boolean;
   transactions: TransactionWithCategory[];
   total: number;

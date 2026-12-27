@@ -13,13 +13,16 @@ export function normalizeTag(raw: unknown): string | null {
 
 // ---- Tags -----------------------------------------------------------------
 
+import { parseMoneyToMinor } from "./money-contract";
 export interface TagRow {
+  currency?: string | null;
   tag: string;
   amount: number;
   date: string;
   category: string | null;
 }
 export interface TagTotal {
+  omitted?: number;
   tag: string;
   total: number;
   count: number;
@@ -32,13 +35,16 @@ export function tagTotals(rows: TagRow[]): TagTotal[] {
   const map = new Map<string, TagTotal>();
   for (const r of rows) {
     const t = map.get(r.tag) ?? { tag: r.tag, total: 0, count: 0, from: r.date, to: r.date };
-    t.total -= r.amount;
+    if (r.currency !== undefined && r.currency !== "ILS") t.omitted = (t.omitted ?? 0) + 1;
+    else t.total -= parseMoneyToMinor(String(r.amount));
     t.count += 1;
     if (r.date < t.from) t.from = r.date;
     if (r.date > t.to) t.to = r.date;
     map.set(r.tag, t);
   }
-  return [...map.values()].sort((a, b) => b.total - a.total);
+  return [...map.values()]
+    .map((t) => ({ ...t, total: t.total / 100 }))
+    .sort((a, b) => b.total - a.total);
 }
 
 /** Category breakdown of one tag, biggest first. `category` null = uncategorized. */
@@ -48,9 +54,10 @@ export function tagBreakdown(
 ): { category: string | null; total: number }[] {
   const map = new Map<string | null, number>();
   for (const r of rows)
-    if (r.tag === tag) map.set(r.category, (map.get(r.category) ?? 0) - r.amount);
+    if (r.tag === tag && (r.currency === undefined || r.currency === "ILS"))
+      map.set(r.category, (map.get(r.category) ?? 0) - parseMoneyToMinor(String(r.amount)));
   return [...map]
-    .map(([category, total]) => ({ category, total }))
+    .map(([category, total]) => ({ category, total: total / 100 }))
     .sort((a, b) => b.total - a.total);
 }
 

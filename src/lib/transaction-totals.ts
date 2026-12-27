@@ -8,11 +8,28 @@ export type TotalRow = {
   kind: string;
   isExcluded?: boolean | number;
   status?: string;
+  businessSharePct?: number;
+  allocations?: { categoryId: number; amount: number }[];
+  allocationJson?: string;
 };
 
-// Sum the signed charges shown on rows, once per transaction, without converting FX.
+// Match category_transactions: round the personal share of each allocation separately.
+function personalMinor(row: TotalRow, ids?: Set<number>) {
+  const share = BigInt(100 - (row.businessSharePct ?? 0));
+  if (share < 0n || share > 100n) throw Error("Invalid share");
+  const part = (value: number) => {
+    const n = BigInt(parseMoneyToMinor(String(value)));
+    return (((n < 0n ? -n : n) * share + 50n) / 100n) * (n < 0n ? -1n : 1n);
+  };
+  const parts: TotalRow["allocations"] =
+    row.allocations ?? (row.allocationJson ? JSON.parse(row.allocationJson) : []);
+  if (row.kind !== "expense" || !parts?.length) return part(row.chargedAmount);
+  return parts.reduce((sum, a) => (ids && !ids.has(a.categoryId) ? sum : sum - part(a.amount)), 0n);
+}
+// Sum signed household amounts without converting FX.
 // Refunds offset expenses. Transfers, hidden rows and ambiguous units are disclosed separately.
-export function transactionTotals(rows: Iterable<TotalRow>) {
+export function transactionTotals(rows: Iterable<TotalRow>, categoryIds?: number[]) {
+  const ids = categoryIds?.length ? new Set(categoryIds) : undefined;
   const units = new Map<string, { income: bigint; expense: bigint }>();
   let skipped = 0;
   let pending = 0;
@@ -29,7 +46,7 @@ export function transactionTotals(rows: Iterable<TotalRow>) {
     }
     let minor: bigint;
     try {
-      minor = BigInt(parseMoneyToMinor(String(row.chargedAmount)));
+      minor = personalMinor(row, ids);
     } catch {
       skipped++;
       continue;

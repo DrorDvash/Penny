@@ -173,3 +173,10 @@ describe("tag rename and merge", () => {
     expect(totals.find((t) => t.tag === "b")).toMatchObject({ count: 3, total: 350 });
   });
 });
+
+it("counts foreign tags without treating their face value as shekels", () => {
+  const row = { tag: "sample", amount: -10, category: "Food", date: "2026-01-01" };
+  const rows = ["USD", "ILS"].map((currency) => ({ ...row, currency }));
+  expect(tagTotals(rows)[0]).toMatchObject({ count: 2, total: 10, omitted: 1 });
+  expect(tagBreakdown(rows, "sample")).toEqual([{ category: "Food", total: 10 }]);
+});

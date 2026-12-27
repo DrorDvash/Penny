@@ -16,11 +16,15 @@ export function transactionPeriod(end: Date, period: Period, dates: Dates) {
     to: getMonthRange(end).to,
   };
 }
+export const unitAliases: Record<string, string> = { $: "USD", US$: "USD", "€": "EUR" };
 export function rowCurrency(row: {
   chargedCurrency?: string | null;
   originalCurrency?: string | null;
 }) {
-  const code = (row.chargedCurrency?.trim() || row.originalCurrency?.trim() || "").toUpperCase();
+  const clean = (s?: string | null) =>
+    s?.replace(/^[\s\u200e\u200f]+|[\s\u200e\u200f]+$/gu, "").toUpperCase();
+  const code = clean(row.chargedCurrency) || clean(row.originalCurrency) || "";
+  if (Object.hasOwn(unitAliases, code)) return unitAliases[code];
   if (/^(?:ILS|NIS|₪|ש["״]?ח|שקל|שקלים)$/.test(code)) return "ILS";
   return /^[A-Z]{3,5}$/.test(code) ? code : "XXX";
 }

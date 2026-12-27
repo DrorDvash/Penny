@@ -759,6 +759,7 @@
     "headerTags": "Tags & owner",
     "countChip": "transactions",
     "selectionTotals": "Selection totals",
+    "ilsOnly": "ILS only · {count} omitted",
     "filterTotals": "Result totals",
     "includedPending": "Includes pending transactions ({count})",
     "omittedRows": "Omitted ({count}) — transfers, hidden rows or unknown amounts",

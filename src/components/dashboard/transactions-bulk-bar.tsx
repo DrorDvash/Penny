@@ -9,7 +9,13 @@ import { normalizeTag } from "@/lib/tags";
 import { EyeOff } from "lucide-react";
 import type { TransactionsTableState } from "./transactions-table-state";
 
-export function TransactionsBulkBar({ table }: { table: TransactionsTableState }) {
+export function TransactionsBulkBar({
+  table,
+  totalCategories,
+}: {
+  table: TransactionsTableState;
+  totalCategories?: number[];
+}) {
   const {
     selected,
     undoToken,
@@ -60,7 +66,7 @@ export function TransactionsBulkBar({ table }: { table: TransactionsTableState }
           <span className="text-sm">
             {selected.length} {t("selected")}
           </span>
-          <ChargeTotals selected totals={transactionTotals(table.selectedRows)} />
+          <ChargeTotals selected totals={transactionTotals(table.selectedRows, totalCategories)} />
           <select
             aria-label={t("categoryForSelectedTransactions")}
             className="min-h-11 rounded-lg border bg-background px-2"

@@ -12,7 +12,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Back, Forward } from "@/components/ui/dir-chevron";
 import { ArrowDown, ArrowUp, Plus, ReceiptText, SlidersHorizontal, X } from "lucide-react";
-import { shekelDayNet } from "@/lib/transaction-period";
+import { transactionTotals } from "@/lib/transaction-totals";
 import { formatNumber, signedShekels } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
@@ -187,7 +187,9 @@ export function TransactionsTable(props: TransactionsTableProps) {
         ) : (
           <>
             {/* Bulk tools appear only once something is selected (or there is an edit to undo). */}
-            {(selected.length > 0 || undoToken) && <TransactionsBulkBar table={table} />}
+            {(selected.length > 0 || undoToken) && (
+              <TransactionsBulkBar table={table} totalCategories={props.totalCategories} />
+            )}
             {/* How many rows the current filters match, and all of them at once. One row is picked from its logo. */}
             <div className="mb-1 flex items-center justify-between gap-3 px-2 text-footnote text-muted-foreground max-sm:hidden">
               <p aria-live="polite">
@@ -220,7 +222,11 @@ export function TransactionsTable(props: TransactionsTableProps) {
               <Table>
                 {days.map((day) => {
                   const counted = day.items.filter((x) => !x.isExcluded && x.kind !== "transfer");
-                  const net = shekelDayNet(counted);
+                  const { amounts, skipped } = transactionTotals(counted, props.totalCategories);
+                  const net =
+                    !skipped && amounts.length === 1 && amounts[0].currency === "ILS"
+                      ? Number(amounts[0].net) / 100
+                      : null;
                   return (
                     <TableBody key={day.date || "all"} className="[&_tr]:border-0">
                       {day.date && (

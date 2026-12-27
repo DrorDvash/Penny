@@ -759,6 +759,7 @@
     "headerTags": "תגיות ובעלות",
     "countChip": "תנועות",
     "selectionTotals": "סיכום הבחירה",
+    "ilsOnly": "שקלים בלבד · {count} תנועות לא נכללו",
     "filterTotals": "סיכום התוצאות",
     "includedPending": "כולל תנועות ממתינות ({count})",
     "omittedRows": "לא נכללו בחישוב ({count}) — העברות, תנועות מוסתרות או סכומים לא מזוהים",

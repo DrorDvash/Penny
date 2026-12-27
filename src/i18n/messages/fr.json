@@ -759,6 +759,7 @@
     "headerTags": "Étiquettes et titulaire",
     "countChip": "opérations",
     "selectionTotals": "Total de la sélection",
+    "ilsOnly": "ILS uniquement · {count} exclus",
     "filterTotals": "Total des résultats",
     "includedPending": "Opérations en attente incluses ({count})",
     "omittedRows": "Éléments exclus ({count}) — virements, opérations masquées ou montants inconnus",

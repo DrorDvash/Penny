@@ -452,6 +452,7 @@ export function TransactionsPage() {
           <>
             <TransactionsTable
               merchantReview
+              totalCategories={expandedCategoryIds}
               cardId={cardId}
               tagFilter={tagFilter}
               onClearCard={() => {

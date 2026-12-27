@@ -38,6 +38,7 @@ const tripRange = (from: string, to: string) => {
 /** Five short reviews over existing reports: one question at a time, each with its numbers. */
 export function ReviewsView() {
   const t = useTranslations("reviews");
+  const sums = useTranslations("transactions");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale();
   const router = useRouter();
@@ -310,7 +311,12 @@ export function ReviewsView() {
                 <>
                   <Figures
                     items={[
-                      { label: t("trip_total"), value: money(tag.total) },
+                      {
+                        label: t("trip_total"),
+                        value:
+                          money(tag.total) +
+                          (tag.omitted ? " · " + sums("ilsOnly", { count: tag.omitted }) : ""),
+                      },
                       { label: t("trip_count"), value: String(tag.count) },
                       { label: t("trip_range"), value: tripRange(tag.from, tag.to) },
                     ]}

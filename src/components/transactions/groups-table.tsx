@@ -23,6 +23,7 @@ const SAVED_GROUPS_KEY = "penny:group-views:v1";
 /** Transaction groups: one sortable, searchable table of every tagged event, its size, dates and net. */
 export function GroupsTable() {
   const t = useTranslations("groupsTable");
+  const sums = useTranslations("transactions");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale();
   const [search, setSearch] = useState("");
@@ -196,6 +197,7 @@ export function GroupsTable() {
                           className={x.total > 0 ? "text-expense" : "text-status-on-track"}
                         >
                           {money(-x.total)}
+                          {x.omitted ? " · " + sums("ilsOnly", { count: x.omitted }) : ""}
                         </bdi>
                       </td>
                       <td className="w-12 px-2 py-3">

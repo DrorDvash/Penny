@@ -24,3 +24,25 @@ it("keeps billed currencies separate and reports incomplete totals", () => {
     ],
   });
 });
+
+it("matches settlement aliases and uses the filtered household share", () => {
+  const row = {
+    kind: "expense",
+    chargedAmount: -10,
+    businessSharePct: 20,
+    allocations: [
+      { amount: 3, categoryId: 11 },
+      { amount: 7, categoryId: 12 },
+    ],
+  };
+  expect(
+    transactionTotals(
+      ["€", "US$", "₪"].map((chargedCurrency) => ({ ...row, chargedCurrency })),
+      [11],
+    ).amounts.map((a) => [a.currency, a.net]),
+  ).toEqual([
+    ["EUR", "-240"],
+    ["ILS", "-240"],
+    ["USD", "-240"],
+  ]);
+});

@@ -729,3 +729,27 @@ it("sums the full visible result across pages, skipping transfers and exclusions
     amounts: [{ currency: "ILS", income: "601", expense: "-490", net: "111" }],
   });
 });
+
+it("counts only the filtered allocation and personal share, including a second page", () => {
+  const id = insert({
+    account: "total-split",
+    description: "Fixture mixed",
+    amount: -10,
+    date: from,
+  });
+  const other = (
+    db
+      .prepare("SELECT id FROM categories WHERE workspace_id=? AND id!=? LIMIT 1")
+      .get(ws, groceryId) as { id: number }
+  ).id;
+  db.prepare("INSERT INTO transaction_allocations VALUES(?,?,?,?)").run(id, 0, groceryId, 300);
+  db.prepare("INSERT INTO transaction_allocations VALUES(?,?,?,?)").run(id, 1, other, 700);
+  db.prepare("UPDATE transactions SET business_share_pct=20 WHERE id=?").run(id);
+  const r = t.queryTransactions(ws, {
+    includeTotals: true,
+    offset: 50,
+    categoryIds: [groceryId],
+    accountNumber: "total-split",
+  });
+  expect(r.totals?.amounts[0].net).toBe("-240");
+});
