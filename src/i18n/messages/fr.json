@@ -9685,6 +9685,8 @@
     "decideClear": "Aucune décision en attente",
     "openInbox": "Ouvrir la boîte de réception",
     "openPlan": "Ouvrir le plan",
+    "safeUnavailable": "Estimation indisponible. Tous les soldes des comptes doivent être en ILS. Aucune conversion de devise n’est appliquée.",
+    "unknownCurrency": "Devise inconnue",
     "noAccountsHero": "Aucun compte pour l’instant. Importez un fichier ou connectez une banque pour voir le montant disponible.",
     "title": "Penny v3",
     "subtitle": "Une nouvelle installation PostgreSQL avec les espaces du foyer, l’installation PWA et l’interface hors ligne.",

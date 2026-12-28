@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: Hapoalim verification and scheduled sync consent",
+  "scope": "app: Hapoalim verification and scheduled sync consent and merged balance labels",
   "reviewedAt": "2026-12-28",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "aac6c2a4a5edb9bc64fca33b2dfb5239ec351653db87fa5d80c0fe3b9af00c23",
+    "app": "746d150c5484cfe8efe5de19317d8a4b8da36c38551cb0147cc1975df1b303a5",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

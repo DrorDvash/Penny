@@ -9685,6 +9685,8 @@
     "decideClear": "Nothing is waiting for a decision",
     "openInbox": "Open the Inbox",
     "openPlan": "Open the plan",
+    "safeUnavailable": "Estimate unavailable. All account balances must be in ILS. No currency conversion is applied.",
+    "unknownCurrency": "Unknown currency",
     "noAccountsHero": "No accounts yet. Import a file or connect a bank to see what is free.",
     "title": "Penny v3",
     "subtitle": "A fresh PostgreSQL install with the household hubs, PWA install and offline shell.",
