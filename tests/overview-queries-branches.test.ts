@@ -180,6 +180,7 @@ describe("getSpendingTypeSplit", () => {
       byNeed: { need: 200, want: 10, saving: 0 },
       byCost: { fixed: 100, variable: 100, unplanned: 10 },
       uncategorized: 50,
+      unassignedCost: 50,
     });
   });
 
@@ -188,6 +189,7 @@ describe("getSpendingTypeSplit", () => {
       byNeed: { need: 0, want: 0, saving: 0 },
       byCost: { fixed: 0, variable: 0, unplanned: 0 },
       uncategorized: 0,
+      unassignedCost: 0,
     });
   });
 });
@@ -241,4 +243,20 @@ it("respects a single transaction override and returns to the leaf category on r
     set.run(null, target.id);
   }
   expect(overview.getSpendingTypeSplit(ws, current)).toEqual(before);
+});
+
+it("keeps the full needs gap when an uncategorized expense gets a cost type", () => {
+  const set = db.prepare(
+    "UPDATE transactions SET cost_type_override=? WHERE workspace_id=? AND kind='expense' AND date='2026-01-25'",
+  );
+  set.run("fixed", ws);
+  try {
+    expect(overview.getSpendingTypeSplit(ws, current)).toMatchObject({
+      byCost: { fixed: 130 },
+      uncategorized: 50,
+      unassignedCost: 20,
+    });
+  } finally {
+    set.run(null, ws);
+  }
 });

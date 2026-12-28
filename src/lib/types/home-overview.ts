@@ -149,5 +149,7 @@ export interface OverviewPayload {
   byNeed: Record<NeedType, number>;
   byCost: Record<CostType, number>;
   uncategorized: number;
+  /** A transaction can have a cost override but no needs category. */
+  unassignedCost?: number;
   categories: OverviewCategoryRow[];
 }

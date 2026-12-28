@@ -273,7 +273,7 @@ function Body({ data }: { data: OverviewPayload }) {
                   value: data.byCost[k],
                   color: COST_COLORS[k],
                 }))}
-                uncategorized={data.uncategorized}
+                uncategorized={data.unassignedCost ?? data.uncategorized}
               />
               {data.period.months.length > 1 && <YearTable data={data} />}
               <p className="flex items-center gap-1 px-1 text-footnote font-medium">

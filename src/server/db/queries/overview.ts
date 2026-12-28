@@ -101,12 +101,14 @@ export function getSpendingTypeSplit(
   const byNeed: Record<NeedType, number> = { need: 0, want: 0, saving: 0 };
   const byCost: Record<CostType, number> = { fixed: 0, variable: 0, unplanned: 0 };
   let uncategorized = 0;
+  let unassignedCost = 0;
   for (const x of rows) {
     if (x.needType) byNeed[x.needType] += x.amount;
-    if (x.costType) byCost[x.costType] += x.amount;
     else uncategorized += x.amount;
+    if (x.costType) byCost[x.costType] += x.amount;
+    else unassignedCost += x.amount;
   }
-  return { byNeed, byCost, uncategorized };
+  return { byNeed, byCost, uncategorized, unassignedCost };
 }
 
 /** Expense per top-level category (children rolled up), with a per-month breakdown and comparison totals. */
