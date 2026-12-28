@@ -1016,7 +1016,7 @@ it("shows signed selection totals per currency, pending and omitted rows only wh
   expect(totals).toHaveTextContent("transactions.includedPending");
   expect(totals).toHaveTextContent("transactions.omittedRows");
   const values = Array.from(totals.querySelectorAll('bdi[dir="ltr"]'), (el) =>
-    el.textContent?.replace(/[^0-9+.-]/g, ""),
+    el.textContent?.replace(/\u2212/g, "-").replace(/[^0-9+.-]/g, ""),
   );
   expect(values).toEqual(["0.00", "-0.30", "-0.30", "+4.00", "0.00", "+4.00"]);
   expect(totals).toHaveTextContent("USD");

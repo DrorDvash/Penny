@@ -5,7 +5,13 @@ import type { transactionTotals } from "@/lib/transaction-totals";
 function amount(value: bigint, currency: string, locale: string) {
   const minor = String(value < 0n ? -value : value).padStart(3, "0");
   const major = Number(`${minor.slice(0, -2)}.${minor.slice(-2)}`) * (value < 0n ? -1 : 1);
-  return formatMoney(major, { currency, locale, digits: 2, sign: "always" });
+  return formatMoney(major, {
+    currency,
+    locale,
+    digits: 2,
+    sign: "always",
+    currencyDisplay: currency === "ILS" ? "symbol" : "code",
+  });
 }
 
 export function ChargeTotals({ totals }: { totals: ReturnType<typeof transactionTotals> }) {

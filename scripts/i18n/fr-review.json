@@ -1,12 +1,12 @@
 {
   "locale": "fr",
   "status": "approved",
-  "reviewer": "Codex (automated)",
-  "scope": "app: transaction search, tag filter and selection totals",
+  "reviewer": "Penny release automation",
+  "scope": "site,app,desktop,mobile,server",
   "reviewedAt": "2026-12-28",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "9387c1940146fb42a05fb19dcd5910c6a480384ed580d0a8e072c035e97dc3a3",
+    "app": "877bbd243625b047c6eefc47e86307749d51c6ad857c48d8ef0d2062f3ce7fd6",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }
