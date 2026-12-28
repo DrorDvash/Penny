@@ -5,10 +5,7 @@ import { Download, Share } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
-interface InstallEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { requestInstall, useInstallOffer } from "./native-install";
 
 const DISMISS_KEY = "penny.pwa.install.dismissed";
 
@@ -55,58 +52,41 @@ function rememberDismissal(): void {
   }
 }
 
-/**
- * A small install prompt for the PWA. Chrome/Android gets the native `beforeinstallprompt`; iOS
- * Safari has no such event, so it gets the Share -> Add to Home Screen instruction instead.
- */
+// Record the first impression even if the visitor navigates away without dismissing it.
 export function InstallPrompt() {
   const t = useTranslations("pwa");
-  const [event, setEvent] = useState<InstallEvent | null>(null);
+  const native = useInstallOffer();
   const [visible, setVisible] = useState(false);
   const ios = isIos();
   const insecure = typeof window !== "undefined" && window.isSecureContext === false;
 
   useEffect(() => {
-    if (isStandalone() || isDesktopShell()) return;
-    const dismissed = wasDismissed();
-    const handler = (installEvent: Event) => {
-      // Also after "Not now": otherwise Chrome shows a banner of its own over the phone's bottom menu.
-      installEvent.preventDefault();
-      if (dismissed) return;
-      setEvent(installEvent as InstallEvent);
-      setVisible(true);
-    };
-    const installed = () => {
+    if (native === "installed" || isStandalone()) {
       rememberDismissal();
-      setVisible(false);
-      setEvent(null);
-    };
-    window.addEventListener("beforeinstallprompt", handler);
-    window.addEventListener("appinstalled", installed);
-    // iOS Safari has no event; show after the first paint so it never blocks content. Other iOS
-    // browsers cannot install, so they get no misleading instruction. Plain HTTP on the home
-    // network (phone LAN) is not a secure context: install, offline shell and push cannot work
-    // there, so explain the HTTPS requirement instead of showing an Install button. Desktop
-    // without the event stays quiet and gets the install card in Settings instead of a popup.
-    const insecureNow = window.isSecureContext === false;
-    const needsTimer = !dismissed && ((isIos() && !isIosNonSafari()) || insecureNow);
-    const timer = needsTimer ? window.setTimeout(() => setVisible(true), 1200) : undefined;
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      window.removeEventListener("appinstalled", installed);
-      if (timer) window.clearTimeout(timer);
-    };
-  }, []);
+      return;
+    }
+    if (isDesktopShell() || wasDismissed()) return;
+    if (!native && !(isIos() && !isIosNonSafari()) && !insecure) return;
+    const timer = window.setTimeout(
+      () => {
+        if (wasDismissed() || isStandalone()) return;
+        rememberDismissal();
+        setVisible(true);
+      },
+      native ? 0 : 1200,
+    );
+    return () => window.clearTimeout(timer);
+  }, [native, insecure]);
 
-  if (!visible) return null;
+  if (native === "installed" || !visible || (!native && !ios && !insecure)) return null;
 
   const dismiss = () => {
     rememberDismissal();
     setVisible(false);
   };
 
-  const title = insecure ? t("httpsTitle") : ios && !event ? t("iosTitle") : t("title");
-  const body = insecure ? t("httpsBody") : ios && !event ? t("iosBody") : t("body");
+  const title = insecure ? t("httpsTitle") : native ? t("title") : t("iosTitle");
+  const body = insecure ? t("httpsBody") : native ? t("body") : t("iosBody");
 
   return (
     <aside
@@ -116,7 +96,7 @@ export function InstallPrompt() {
     >
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          {ios && !event ? (
+          {ios && !insecure ? (
             <Share className="size-5" aria-hidden />
           ) : (
             <Download className="size-5" aria-hidden />
@@ -126,28 +106,24 @@ export function InstallPrompt() {
           <h2 className="text-sm font-semibold">{title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {insecure || (ios && !event) ? (
+            {native && !insecure ? (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    dismiss();
+                    void requestInstall().catch(() => undefined);
+                  }}
+                >
+                  {t("action")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={dismiss}>
+                  {t("notNow")}
+                </Button>
+              </>
+            ) : (
               <Button size="sm" onClick={dismiss}>
                 {t("gotIt")}
-              </Button>
-            ) : event ? (
-              <Button
-                size="sm"
-                onClick={() => {
-                  void event
-                    .prompt()
-                    .then(() => event.userChoice)
-                    .then((choice) => {
-                      if (choice.outcome === "accepted") setVisible(false);
-                    });
-                }}
-              >
-                {t("action")}
-              </Button>
-            ) : null}
-            {event && !insecure && (
-              <Button size="sm" variant="ghost" onClick={dismiss}>
-                {t("notNow")}
               </Button>
             )}
           </div>
