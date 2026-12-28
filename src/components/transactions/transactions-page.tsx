@@ -124,7 +124,7 @@ export function TransactionsPage() {
     window.history.replaceState(null, "", url);
   }, [from, search, categoryFilter, view, tagFilter, ownerFilter, hiddenOnly]);
 
-  const allCategoriesQuery = useQuery({
+  const categoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: () => getCategories(),
   });
@@ -133,10 +133,7 @@ export function TransactionsPage() {
     queryFn: () => listIntegrations(),
   });
 
-  const expandedCategoryIds = expandCategoryFilterIds(
-    categoryFilter,
-    allCategoriesQuery.data ?? [],
-  );
+  const expandedCategoryIds = expandCategoryFilterIds(categoryFilter, categoriesQuery.data ?? []);
 
   const transactionsQuery = useQuery({
     queryKey: [
@@ -441,7 +438,7 @@ export function TransactionsPage() {
               accountOwners={ownersQuery.data?.accountOwners}
               transactions={transactionsQuery.data?.transactions ?? []}
               total={transactionsQuery.data?.total ?? 0}
-              categories={allCategoriesQuery.data ?? []}
+              categories={categoriesQuery.data ?? []}
               integrations={integrationsQuery.data ?? []}
               loading={tableInitialLoading}
               isFetching={transactionsQuery.isFetching}
