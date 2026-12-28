@@ -203,6 +203,7 @@ function CredentialsForm({
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [requiresManualTwoFactor, setRequiresManualTwoFactor] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState<boolean | undefined>(undefined);
   const [hasTwoFactorToken, setHasTwoFactorToken] = useState(false);
   const [resetPending, setResetPending] = useState(false);
   const [result, setResult] = useState<{
@@ -227,6 +228,7 @@ function CredentialsForm({
         if (res.label) setLabel(res.label);
         setRequiresManualTwoFactor(res.requiresManualTwoFactor);
         setHasTwoFactorToken(res.hasTwoFactorToken);
+        setRememberDevice(res.requiresManualTwoFactor ? res.rememberHapoalimDevice : undefined);
       } catch (err) {
         if (!cancelled) {
           setResult({
@@ -281,11 +283,24 @@ function CredentialsForm({
         setSavedCredentialId(testId);
       }
       const res = await testBankConnection(info.id, {
+        ...(info.id === "hapoalim" ? { requiresManualTwoFactor } : {}),
         ...(testId != null ? { credentialId: testId } : { credentials }),
       });
+      if (info.id === "hapoalim" && testId != null && rememberDevice !== undefined) {
+        const state = await getIntegrationCredentials(testId);
+        setRememberDevice(state.rememberHapoalimDevice);
+        setHasTwoFactorToken(state.hasTwoFactorToken);
+      }
       setResult(
         res.success
-          ? { ...res, message: tSetup("bankConnectionWorks") }
+          ? {
+              ...res,
+              message: tSetup(
+                info.id === "hapoalim" && requiresManualTwoFactor
+                  ? "hapoalimTestPassed"
+                  : "bankConnectionWorks",
+              ),
+            }
           : { ...res, message: errorText(res.message).message },
       );
     } catch (err) {
@@ -314,6 +329,23 @@ function CredentialsForm({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Independent setting on a saved login. No password re-entry or bank request.
+  const handleRemember = async (enabled: boolean) => {
+    if (savedCredentialId == null || resetPending) return;
+    setResetPending(true);
+    try {
+      await updateIntegrationSettings(savedCredentialId, { rememberHapoalimDevice: enabled });
+      setRememberDevice(enabled);
+      setHasTwoFactorToken(false);
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      toast.success(tSetup(enabled ? "hapoalimRememberPending" : "hapoalimForgotten"));
+    } catch {
+      toast.error(tSetup("hapoalimRememberError"));
+    } finally {
+      setResetPending(false);
     }
   };
 
@@ -402,7 +434,9 @@ function CredentialsForm({
           hasTwoFactorToken={hasTwoFactorToken}
           onChangeManualFlag={setRequiresManualTwoFactor}
           onResetToken={handleResetToken}
-          resetPending={resetPending}
+          rememberDevice={rememberDevice}
+          onRememberDevice={handleRemember}
+          resetPending={resetPending || testing || saving}
           showResetButton={savedCredentialId != null}
         />
       )}
@@ -424,7 +458,7 @@ function CredentialsForm({
           label={testing ? tSetup("bankTesting") : tSetup("bankTestConnection")}
           variant="outline"
           onClick={handleTest}
-          disabled={!allValid || testing || saving}
+          disabled={!allValid || testing || saving || resetPending}
         >
           <PlugZap className="size-4" aria-hidden />
         </IconButton>
@@ -433,7 +467,7 @@ function CredentialsForm({
           label={saving ? tCommon("saving") : tCommon("save")}
           variant="default"
           onClick={handleSave}
-          disabled={!allValid || saving || testing}
+          disabled={!allValid || saving || testing || resetPending}
         >
           <Check className="size-4" aria-hidden />
         </IconButton>

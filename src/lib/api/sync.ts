@@ -1,3 +1,4 @@
+import { otpTabHeaders } from "./otp-tab";
 import { ERRORS, friendlyError, rawFetch, uiLang } from "./core";
 
 type SyncEventType =
@@ -26,7 +27,7 @@ export function startSync(
     try {
       const res = await rawFetch("/api/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...otpTabHeaders() },
         body: JSON.stringify(credentialId != null ? { credentialId } : {}),
         signal: controller.signal,
       });
