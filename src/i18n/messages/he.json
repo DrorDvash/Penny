@@ -3591,7 +3591,7 @@
     "pricierUp": "התייקר",
     "cardBill": "כרטיס {last4}",
     "accountsTitle": "יתרה לפי חשבון",
-    "accountsHint": "כל חשבון בנק בנפרד, עם טווח אפשרי להערכות.",
+    "accountsHint": "לכל חשבון בנק מוצג טווח משוער בנפרד. התחזית כוללת חיובי כרטיסים משותפים בלבד.",
     "accountSelect": "חשבון",
     "allAccounts": "כל החשבונות",
     "accountLowest": "הנקודה הנמוכה: {amount} ב-{date}",

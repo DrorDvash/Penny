@@ -287,6 +287,58 @@ describe("card payment source", () => {
     };
   }
 
+  it("reviews identical subscriptions on two issuers independently across payment changes", async () => {
+    const { GET } = await import("@/app/api/insights/route");
+    const { POST } = await import("@/app/api/insights/recurring/review/route");
+    const { workspace, run } = createWorkspace("series-collision");
+    const headers = { "x-workspace-id": String(workspace) };
+    const url = "http://localhost/api/insights";
+    const read = async () => (await GET(new Request(url, { headers }))).json();
+    const project = () => forecast.loadBankInsights(workspace, today, 10);
+    for (const provider of ["max", "isracard"]) {
+      for (const month of [-2, -1, 0]) {
+        const date = addMonths(today, month);
+        addTxn(workspace, run, {
+          account: "4455",
+          provider,
+          date,
+          processed: addDays(date, provider === "max" ? 2 : 4),
+          description: "Fixture subscription",
+          amount: -120,
+        });
+      }
+    }
+    const { cards, insights } = project();
+    const external = cards.find((c) => c.provider === "max")!.ref;
+    const target = insights.series.find((s) => s.account !== external)!;
+    expect((await read()).series).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ account: "4455", provider: "max", billingLagDays: 2 }),
+        expect.objectContaining({
+          account: "4455",
+          provider: "isracard",
+          billingLagDays: 4,
+          reviewId: target.reviewId,
+        }),
+      ]),
+    );
+    expect(forecast.saveCardBankMapping(workspace, external, EXTERNAL_BANK)).toBe(true);
+    const review = (action: string) =>
+      POST(
+        new Request(url + "/recurring/review", {
+          headers,
+          method: "POST",
+          body: JSON.stringify({ action, merchant: target.merchant, reviewId: target.reviewId }),
+        }),
+      );
+    expect((await review("ignore")).status).toBe(200);
+    expect(project().insights.series).toHaveLength(0);
+    expect(forecast.saveCardBankMapping(workspace, external, null)).toBe(true);
+    expect(project().insights.series).toMatchObject([{ account: external }]);
+    expect((await review("restore")).status).toBe(200);
+    expect(project().insights.series).toHaveLength(2);
+  });
+
   it("retains a series decision through external payment and automatic reset", async () => {
     const { setInsightState } = await import("@/server/db/queries/insight-state");
     const { seriesReviewKey } = await import("@/lib/recurring-review");

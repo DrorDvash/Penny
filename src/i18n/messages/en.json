@@ -3591,7 +3591,7 @@
     "pricierUp": "Price went up",
     "cardBill": "Card {last4}",
     "accountsTitle": "Balance by account",
-    "accountsHint": "Every bank account on its own, with a possible range for estimates.",
+    "accountsHint": "Each bank account has its own estimated range. The forecast includes bills from shared cards only.",
     "accountSelect": "Account",
     "allAccounts": "All accounts",
     "accountLowest": "Lowest point: {amount} on {date}",

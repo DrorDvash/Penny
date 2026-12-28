@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { translateCategoryName } from "@/lib/i18n-data";
+import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
 import { QueryState } from "@/components/ui/data-state";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -237,6 +237,15 @@ function OpenInstallments({
 function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: number) => string }) {
   const t = useTranslations("insights");
   const ta = useTranslations("ahead");
+  const tBanks = useTranslations("banks");
+  const accountLabel = ({ account, provider }: InsightsPayload["series"][number]) =>
+    account && (
+      <>
+        {" "}
+        · {provider && <bdi>{translateProviderName(provider, provider, tBanks)}</bdi>}{" "}
+        <bdi>••••{account.slice(-4)}</bdi>
+      </>
+    );
   const locale = useLocale();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
   const chipDate = new Intl.DateTimeFormat(locale, {
@@ -322,12 +331,7 @@ function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: numb
                           </p>
                           <p className="mt-0.5 text-sm text-muted-foreground">
                             {t(s.cadence)}
-                            {s.account && (
-                              <>
-                                {" "}
-                                · <bdi>••••{s.account.slice(-4)}</bdi>
-                              </>
-                            )}
+                            {accountLabel(s)}
                             {s.cadence === "monthly" && (
                               <> · {t("usuallyOn", { day: Number(s.lastDate.slice(8)) })}</>
                             )}
@@ -429,12 +433,7 @@ function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: numb
                 <li key={row.reviewId} className="flex items-center justify-between gap-2 py-1">
                   <span className="min-w-0 break-words">
                     <bdi>{row.merchant}</bdi> · <bdi>{money(row.expectedAmount)}</bdi>
-                    {row.account && (
-                      <>
-                        {" "}
-                        · <bdi>••••{row.account.slice(-4)}</bdi>
-                      </>
-                    )}
+                    {accountLabel(row)}
                   </span>
                   <button
                     type="button"

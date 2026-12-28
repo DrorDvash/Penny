@@ -21,7 +21,7 @@ import { israelDay, israelToday, monthKey } from "@/server/lib/date-utils";
 import { isBankProvider } from "@/server/lib/transfers";
 import { isCardProvider } from "@/server/lib/card-providers";
 import { averagingMonths } from "./anomalies";
-import { loadInsights } from "./data";
+import { cardRef, loadInsights } from "./data";
 import { forecastCards } from "./forecast";
 import { bankObligations } from "./obligations";
 
@@ -74,10 +74,6 @@ function bankAccounts(workspaceId: number): BankAccount[] {
       balanceDate: b.updatedAt ? String(b.updatedAt).slice(0, 10) : null,
     }))
     .sort((a, b) => b.balance - a.balance || a.account.localeCompare(b.account));
-}
-
-function cardRef(number: string, provider: string, id: number | null, login: number | null) {
-  return JSON.stringify([provider, number, id, login]);
 }
 
 /** Card accounts seen in transactions, with the provider that issued them. */
@@ -154,9 +150,7 @@ export function loadBankInsights(workspaceId: number, today: string, billingDay:
   const connected = new Map(
     cards.filter((c) => savedBank(c, external) !== EXTERNAL_BANK).map((c) => [c.ref, c.account]),
   );
-  const insights = loadInsights(workspaceId, today, billingDay, [], (...parts) =>
-    connected.get(cardRef(...parts)),
-  );
+  const insights = loadInsights(workspaceId, today, billingDay, [], connected);
   return { cards, insights };
 }
 

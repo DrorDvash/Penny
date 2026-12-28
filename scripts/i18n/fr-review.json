@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: recurring review and external paying bank labels",
+  "scope": "app: recurring review, external paying bank labels and shared card forecast scope",
   "reviewedAt": "2026-12-28",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "0fad1a26736bd88a22f047f754488ed056e4e7b2650aab0cbfa9285af4d4ae76",
+    "app": "5404a560b412023f40c0d5b1dc3f47faeb541547689fd50dab4d456e72493abe",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

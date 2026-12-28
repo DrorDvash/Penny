@@ -17,6 +17,7 @@ it("lets the household hide a confirmed or snoozed detection and restore it with
     ...row,
     merchant: "Fixture",
     account: "SYNTH1234",
+    provider: "max",
     reviewId: 4,
     reviewAfter: "2099-01-01",
   };
@@ -50,6 +51,7 @@ it("lets the household hide a confirmed or snoozed detection and restore it with
   }
   const buttons = await screen.findAllByText("insights.notSubscription");
   expect(buttons).toHaveLength(3);
+  expect(screen.getByText("banks.max.name")).toBeVisible();
   expect(screen.getAllByText("insights.keepSubscription")).toHaveLength(3);
   await user.click(
     within(screen.getByText("Fixture").closest("li")!).getByText("insights.notSubscription"),
@@ -57,6 +59,7 @@ it("lets the household hide a confirmed or snoozed detection and restore it with
   await user.click(await screen.findByText(/insights.ignoredSubscriptions/));
   for (const key of forecasts) expect(client.getQueryState([key])?.isInvalidated).toBe(true);
   expect(screen.getByText("••••1234")).toBeVisible();
+  expect(screen.getByText("banks.max.name")).toBeVisible();
   await user.click(screen.getByText("insights.restoreSubscription"));
   expect(await screen.findAllByText("insights.notSubscription")).toHaveLength(3);
 });
