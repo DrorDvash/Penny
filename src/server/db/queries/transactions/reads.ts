@@ -6,6 +6,7 @@ import type { TransactionWithCategory } from "@/lib/types";
 import { ownerClause } from "@/server/lib/owner-scope";
 import { getDb } from "../../index";
 import {
+  AUTO_CATEGORY_ELIGIBLE,
   TRANSACTION_LIST_SELECT,
   appendCredentialIdsFilter,
   excludeAccounts,
@@ -187,8 +188,8 @@ export function getUncategorizedTransactionIds(workspaceId: number): number[] {
   const rows = getDb()
     .prepare(
       `SELECT id FROM transactions
-       WHERE workspace_id = ? AND category_id IS NULL AND kind != 'transfer' AND is_excluded = 0
-         AND deleted_at IS NULL
+       WHERE workspace_id = ? AND category_id IS NULL AND kind != 'transfer'
+         AND ${AUTO_CATEGORY_ELIGIBLE}
          AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'
        ORDER BY date DESC`,
     )
@@ -203,8 +204,8 @@ export function getUncategorizedIdsByKind(
   const rows = getDb()
     .prepare(
       `SELECT id FROM transactions
-       WHERE workspace_id = ? AND category_id IS NULL AND kind = ? AND is_excluded = 0
-         AND deleted_at IS NULL
+       WHERE workspace_id = ? AND category_id IS NULL AND kind = ?
+         AND ${AUTO_CATEGORY_ELIGIBLE}
          AND UPPER(COALESCE(charged_currency, original_currency, 'ILS')) = 'ILS'
        ORDER BY date DESC`,
     )
