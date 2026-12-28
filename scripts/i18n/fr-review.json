@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: household report exclusions",
-  "reviewedAt": "2026-12-27",
+  "scope": "app: flexible spending and transaction cost type",
+  "reviewedAt": "2026-12-28",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "bf2265db7d42e1f213ba93da4dba019d5f32af169fe98d8adee3e3428afa8d41",
+    "app": "4166f9db68453bada4edf9a16db834e0a980b9627f789a8f5a308b341b28373e",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

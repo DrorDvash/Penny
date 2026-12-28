@@ -102,10 +102,13 @@ export function buildCashflow(
     return cur;
   };
 
-  const lineFor = (c: Category | undefined) => {
+  const lineFor = (
+    c: Category | undefined,
+    override?: TransactionWithCategory["costTypeOverride"],
+  ) => {
+    if (c?.needType === "saving") return savings;
+    if ((override ?? c?.costType) === "fixed") return fixed;
     if (!c) return variable;
-    if (c.needType === "saving") return savings;
-    if (c.costType === "fixed") return fixed;
     // Tracked when the category itself, or the parent it rolls into, is budgeted.
     let budgeted = c.budgetMode === "budgeted";
     for (
@@ -124,12 +127,19 @@ export function buildCashflow(
     return variable;
   };
 
+  // Track the remaining commitments by leaf. Overspending on one bill cannot
+  // offset another category's outstanding amount.
+  const outstanding = new Map<number, number>();
+  let unplannedMinor = 0;
+  let unknownMinor = 0;
   // Every expense leaf with an expectation gets its line, even with nothing spent yet.
   for (const c of categories) {
     if (c.kind !== "expense" || parents.has(c.id)) continue;
     const e = cents(expectedOf(c.id));
     if (e > 0 || c.budgetMode === "budgeted") {
-      lineFor(c).expected += e;
+      const target = lineFor(c);
+      target.expected += e;
+      if ((target === fixed || target === savings) && e > 0) outstanding.set(c.id, e);
       seen.add(c.id);
     }
   }
@@ -174,9 +184,16 @@ export function buildCashflow(
         (c?.costType === "fixed" ? income.fixed : income.variable).push(entry);
         continue;
       }
-      const l = lineFor(c);
+      const l = lineFor(c, t.costTypeOverride);
+      if (c && outstanding.has(c.id) && l === lineFor(c)) {
+        outstanding.set(c.id, outstanding.get(c.id)! + minor);
+      }
+      if (l !== fixed && l !== savings) {
+        if ((t.costTypeOverride ?? c?.costType) === "unplanned") unplannedMinor -= minor;
+        else if (!c && !t.costTypeOverride) unknownMinor -= minor;
+      }
       if (c && !seen.has(c.id) && !parents.has(c.id)) {
-        l.expected += cents(expectedOf(c.id));
+        lineFor(c).expected += cents(expectedOf(c.id));
         seen.add(c.id);
       }
       l.spent -= minor;
@@ -184,6 +201,12 @@ export function buildCashflow(
     }
   }
 
+  let fixedDueMinor = 0;
+  let savingDueMinor = 0;
+  for (const [id, due] of outstanding) {
+    if (cat.get(id)?.needType === "saving") savingDueMinor += Math.max(0, due);
+    else fixedDueMinor += Math.max(0, due);
+  }
   const displayLine = <T extends Line>(l: T) => ({
     ...l,
     spent: money(l.spent),
@@ -201,6 +224,7 @@ export function buildCashflow(
     : Math.max(income.received, cents(income.expected)) - totalExpected;
 
   return {
+    commitments: { fixedDueMinor, savingDueMinor, unplannedMinor, unknownMinor },
     pendingCount,
     otherCurrencyCount,
     incompleteCount,

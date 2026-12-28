@@ -1,3 +1,4 @@
+import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { handle } from "@/server/lib/api-error";
 import { positiveIdString } from "@/server/lib/api-input";
 import { NextResponse } from "next/server";
@@ -61,7 +62,7 @@ export const PATCH = handle("transactions/manual", async (request: Request) => {
     const body = await readValidatedJson(request, manualBodySchema);
     return run(() => {
       const id = idParam(request);
-      updateTransactionFields(getDb(), ws, id, body, memberIds(ws));
+      updateTransactionFields(getDb(), ws, id, body, memberIds(ws), viewerHiddenRows(request, ws));
       writeAudit({
         workspaceId: ws,
         actor: "local",

@@ -219,3 +219,67 @@ describe("manual transactions", () => {
     expect(get(1)).toMatchObject({ business_share_pct: 0 });
   });
 });
+
+describe("per-expense cost type", () => {
+  it("edits one row only, retains category, allows reset and rejects stale or unauthorized edits", () => {
+    const { db, ws, get, expense } = fixture();
+    const id = createManualTransaction(
+      db,
+      ws,
+      { ...base, categoryId: expense, costTypeOverride: "fixed" },
+      [],
+    );
+    const other = createManualTransaction(db, ws, { ...base, categoryId: expense }, []);
+    expect(get(id)?.cost_type_override).toBe("fixed");
+    expect(get(other)?.cost_type_override).toBeNull();
+    const edit = { costTypeOverride: "unplanned", expectedCostType: "fixed" };
+    expect(() => updateTransactionFields(db, ws + 1, id, edit, [])).toThrow(/not found/);
+    expect(() => updateTransactionFields(db, ws, id, edit, [], ["cash"])).toThrow(/not found/);
+    updateTransactionFields(db, ws, id, edit, []);
+    expect(() =>
+      updateTransactionFields(
+        db,
+        ws,
+        id,
+        { ...edit, costTypeOverride: "variable", memo: "should roll back" },
+        [],
+      ),
+    ).toThrow(/changed/);
+    expect(get(id)).toMatchObject({
+      category_id: expense,
+      cost_type_override: "unplanned",
+      memo: null,
+    });
+    updateTransactionFields(
+      db,
+      ws,
+      id,
+      { costTypeOverride: null, expectedCostType: "unplanned" },
+      [],
+    );
+    expect(get(id)?.cost_type_override).toBeNull();
+    updateTransactionFields(
+      db,
+      ws,
+      1,
+      { costTypeOverride: "variable", expectedCostType: null },
+      [],
+    );
+    expect(get(1)).toMatchObject({ cost_type_override: "variable", charged_amount: -100 });
+    expect(() =>
+      updateTransactionFields(
+        db,
+        ws,
+        1,
+        { costTypeOverride: "bad", expectedCostType: "variable" },
+        [],
+      ),
+    ).toThrow(/cost type/);
+    expect(() =>
+      createManualTransaction(db, ws, { ...base, kind: "income", costTypeOverride: "fixed" }, []),
+    ).toThrow(/expense/);
+    updateTransactionFields(db, ws, id, { costTypeOverride: "fixed", expectedCostType: null }, []);
+    updateTransactionFields(db, ws, id, { kind: "income" }, []);
+    expect(get(id)?.cost_type_override).toBeNull();
+  });
+});

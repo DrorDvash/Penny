@@ -290,3 +290,32 @@ describe("TransactionSheet manual entry", () => {
     await expectNoSeriousA11yViolations(document.body);
   });
 });
+
+it.each([
+  ["fixed", ""],
+  ["", "unplanned"],
+] as const)("edits the expense type alone from %s to %s", async (old, value) => {
+  const fetchMock = sheetFetch();
+  const user = userEvent.setup();
+  const close = vi.fn();
+  renderWithQuery(
+    <TransactionSheet
+      open
+      onOpenChange={close}
+      txn={makeTxn({
+        provider: "leumi",
+        costTypeOverride: old || null,
+        allocations: [{ categoryId: 1, amount: 42 }],
+      })}
+    />,
+  );
+  const select = await screen.findByLabelText("settings.categoryDetail.spendingTypeHeading");
+  expect(select).toHaveValue(old);
+  await user.selectOptions(select, value);
+  await user.click(screen.getByRole("button", { name: "manualTxn.save" }));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(requestBody(fetchMock, "/api/transactions/manual?id=9", "PATCH")).toEqual({
+    costTypeOverride: value || null,
+    expectedCostType: old || null,
+  });
+});

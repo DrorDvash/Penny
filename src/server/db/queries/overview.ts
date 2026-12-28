@@ -85,10 +85,11 @@ export function getSpendingTypeSplit(
   const rows = roundSums(
     getDb()
       .prepare(
-        `SELECT c.need_type as needType, c.cost_type as costType, SUM(t.spend) as amount
-       FROM v_spend_rows t LEFT JOIN categories c ON c.id = t.category_id
+        `SELECT c.need_type as needType, COALESCE(src.cost_type_override,c.cost_type) as costType, SUM(t.spend) as amount
+       FROM v_spend_rows t JOIN transactions src ON src.id=t.transaction_id AND src.workspace_id=t.workspace_id
+       LEFT JOIN categories c ON c.id = t.category_id AND c.workspace_id=t.workspace_id
        WHERE t.workspace_id = ? AND t.date >= ? AND t.date <= ?${excluded.sql}
-       GROUP BY c.need_type, c.cost_type`,
+       GROUP BY c.need_type, COALESCE(src.cost_type_override,c.cost_type)`,
       )
       .all(workspaceId, r.from, r.to, ...excluded.params) as {
       needType: NeedType | null;
@@ -101,12 +102,9 @@ export function getSpendingTypeSplit(
   const byCost: Record<CostType, number> = { fixed: 0, variable: 0, unplanned: 0 };
   let uncategorized = 0;
   for (const x of rows) {
-    if (!x.needType || !x.costType) {
-      uncategorized += x.amount;
-      continue;
-    }
-    byNeed[x.needType] += x.amount;
-    byCost[x.costType] += x.amount;
+    if (x.needType) byNeed[x.needType] += x.amount;
+    if (x.costType) byCost[x.costType] += x.amount;
+    else uncategorized += x.amount;
   }
   return { byNeed, byCost, uncategorized };
 }
@@ -129,7 +127,7 @@ export function getCategoryRows(
         .prepare(
           `SELECT COALESCE(c.parent_id, c.id) as key${byMonth ? `, ${month} as month, c.need_type as needType` : ""},
            SUM(t.spend) as amount
-         FROM v_spend_rows t JOIN categories c ON c.id = t.category_id
+         FROM v_spend_rows t JOIN categories c ON c.id = t.category_id AND c.workspace_id=t.workspace_id
          WHERE t.workspace_id = ? AND t.date >= ? AND t.date <= ?${excluded.sql}
          GROUP BY 1${byMonth ? ", month, needType" : ""}`,
         )

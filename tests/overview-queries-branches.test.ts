@@ -175,11 +175,11 @@ describe("getMonthlyFlow", () => {
 });
 
 describe("getSpendingTypeSplit", () => {
-  it("splits by need and cost type and reports uncategorised spend apart", () => {
+  it("ignores foreign workspace category attributes and keeps its charge unclassified", () => {
     expect(overview.getSpendingTypeSplit(ws, current)).toEqual({
-      byNeed: { need: 200, want: 10, saving: 20 },
-      byCost: { fixed: 100, variable: 100, unplanned: 30 },
-      uncategorized: 30,
+      byNeed: { need: 200, want: 10, saving: 0 },
+      byCost: { fixed: 100, variable: 100, unplanned: 10 },
+      uncategorized: 50,
     });
   });
 
@@ -222,4 +222,23 @@ describe("getCategoryRows", () => {
   it("returns no rows when there is no spend in the range", () => {
     expect(overview.getCategoryRows(emptyWs, current, previous, lastYear)).toEqual([]);
   });
+});
+
+it("respects a single transaction override and returns to the leaf category on reset", () => {
+  const target = db
+    .prepare(
+      "SELECT id FROM transactions WHERE workspace_id=? AND charged_amount=-50 AND date='2026-01-10'",
+    )
+    .get(ws) as { id: number };
+  const before = overview.getSpendingTypeSplit(ws, current);
+  const set = db.prepare("UPDATE transactions SET cost_type_override=? WHERE id=?");
+  set.run("unplanned", target.id);
+  try {
+    const after = overview.getSpendingTypeSplit(ws, current);
+    expect(after.byCost.unplanned).toBe(before.byCost.unplanned + 50);
+    expect(after.byNeed).toEqual(before.byNeed);
+  } finally {
+    set.run(null, target.id);
+  }
+  expect(overview.getSpendingTypeSplit(ws, current)).toEqual(before);
 });

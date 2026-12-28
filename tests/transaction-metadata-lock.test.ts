@@ -159,3 +159,52 @@ describe("synced row metadata lock (P-24)", () => {
     expect(auditCount("transaction.category.update")).toBeGreaterThan(0);
   });
 });
+
+it("retains an override on one of two identical purchases after an overlapping sync", async () => {
+  const { PATCH } = await import("@/app/api/transactions/manual/route");
+  const { queryTransactions } = await import("@/server/db/queries/transactions");
+  const ws = workspaceId();
+  const cred = saveBankCredentials(ws, "cal", { password: "synthetic" });
+  const account = "fixture-double";
+  const entry = {
+    description: "Fixture",
+    accountNumber: account,
+    date: "2026-01-02",
+    processedDate: "2026-01-02",
+    originalAmount: -10,
+    originalCurrency: "ILS",
+    chargedAmount: -10,
+    chargedCurrency: "ILS",
+    type: "normal" as const,
+    status: "completed" as const,
+  };
+  const sync = () =>
+    saveSyncTransactions(
+      ws,
+      [entry, entry],
+      "cal",
+      cred,
+      createSyncRun(ws, "cal", cred, "2026-01-01"),
+      [account],
+    );
+  const rows = () => queryTransactions(ws, { accountNumber: account }).transactions;
+  sync();
+  const [first, second] = rows();
+  const patch = (value: string | null, expected: string | null) =>
+    PATCH(
+      new Request("http://localhost/api/transactions/manual?id=" + first.id, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-workspace-id": String(ws) },
+        body: JSON.stringify({ costTypeOverride: value, expectedCostType: expected }),
+      }),
+    );
+  expect((await patch("fixed", null)).status).toBe(200);
+  expect(sync().added).toBe(0);
+  expect(rows().map((r) => [r.id, r.costTypeOverride])).toEqual([
+    [first.id, "fixed"],
+    [second.id, null],
+  ]);
+  expect((await patch("unplanned", null)).status).toBe(409);
+  expect((await patch(null, "fixed")).status).toBe(200);
+  expect(rows().map((r) => r.costTypeOverride)).toEqual([null, null]);
+});

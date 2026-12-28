@@ -1,3 +1,5 @@
+import type { CostType } from "./categories-budgets";
+
 interface Transaction {
   id: number;
   accountNumber: string;
@@ -28,6 +30,8 @@ interface Transaction {
   kind: "expense" | "income" | "transfer";
   /** How much of this row belongs to a business, 0–100. The rest is the household's own spending. */
   businessSharePct: number;
+  /** One expense only. Null inherits the type of each allocation's category. */
+  costTypeOverride?: CostType | null;
   needsReview: boolean;
   createdAt: string;
   updatedAt: string;

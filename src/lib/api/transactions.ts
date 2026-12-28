@@ -1,4 +1,4 @@
-import type { TransactionCard, TransactionWithCategory } from "../types";
+import type { CostType, TransactionCard, TransactionWithCategory } from "../types";
 import { ApiError, apiFetch, fetchJSON, friendlyError, jsonBody, jsonInit } from "./core";
 
 export type TransactionKindFilter = "expense" | "income" | "transfer" | "all";
@@ -364,6 +364,8 @@ export type ManualTransactionInput = {
   owner?: string | null;
   excluded?: boolean;
   businessSharePct?: number;
+  costTypeOverride?: CostType | null;
+  expectedCostType?: CostType | null;
 };
 
 export function createManualTransaction(input: ManualTransactionInput) {

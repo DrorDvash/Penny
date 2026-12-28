@@ -12,8 +12,12 @@ import {
   getCashAhead,
   getCategories,
   getHome,
+  getPeriodic,
   getOverview,
 } from "@/lib/api";
+import { FlexibleCard } from "./flexible-card";
+import { flexibleSpending } from "@/lib/flexible-spending";
+import { israelToday } from "@/lib/dates";
 import { usePlan } from "@/hooks/use-plan";
 import { wealthGroups, type WealthGroup } from "@/lib/wealth-growth";
 import { buildCashflow, cashflowMonth } from "@/lib/simple-cashflow";
@@ -91,6 +95,11 @@ export function SimpleHome({
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => getCategories() });
   const budgets = useQuery({ queryKey: ["budgets"], queryFn: getBudgets });
   const assets = useQuery({ queryKey: ["assets"], queryFn: getAssets, enabled: offset === 0 });
+  const periodic = useQuery({
+    queryKey: ["periodic"],
+    queryFn: getPeriodic,
+    enabled: offset === 0,
+  });
   const cash = useQuery({ queryKey: ["cash-ahead"], queryFn: getCashAhead, enabled: offset === 0 });
   // Freshness from the per-bank health Home already loads: the newest sync, or a failure if any bank failed.
   const homeQuery = useQuery({ queryKey: ["home"], queryFn: () => getHome() });
@@ -222,11 +231,28 @@ export function SimpleHome({
               review={homeQuery.data?.needsAttention?.flagged ?? 0}
             />
           );
-          if (cardOnly) return <div className="mb-6 md:mb-8">{hero}</div>;
+          const allowance = offset === 0 && !periodic.isPending && (
+            <FlexibleCard
+              plan={
+                periodic.data && !periodic.isError && !planFailed
+                  ? flexibleSpending(cf, periodic.data.items, israelToday(), iso(last))
+                  : null
+              }
+              partial={cf.pendingCount > 0 || cf.otherCurrencyCount > 0 || !!run?.failed}
+            />
+          );
+          if (cardOnly)
+            return (
+              <div className="mb-6 md:mb-8">
+                {hero}
+                {allowance}
+              </div>
+            );
 
           return (
             <>
               {hero}
+              {allowance}
               {offset === 0 && homeQuery.data?.recentTransactions && (
                 <div className="mt-4">
                   <RecentTransactionsCard items={homeQuery.data.recentTransactions} />

@@ -32,7 +32,7 @@ import {
   type ManualTransactionInput,
 } from "@/lib/api";
 import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
-import type { TransactionWithCategory } from "@/lib/types";
+import type { CostType, TransactionWithCategory } from "@/lib/types";
 import type { HouseholdMember } from "@/lib/household";
 
 export const isManualTxn = (txn: Pick<TransactionWithCategory, "provider">) =>
@@ -135,6 +135,7 @@ function Form({
   const tTags = useTranslations("tags");
   const tBanks = useTranslations("banks");
   const tCat = useTranslations("categoriesSeeded");
+  const tCost = useTranslations("settings.categoryDetail");
   const tSettingsCat = useTranslations("settings.categories");
   const queryClient = useQueryClient();
   const manual = !txn || isManualTxn(txn);
@@ -166,6 +167,9 @@ function Form({
   const [tags, setTags] = useState((txn?.tags ?? []).join(", "));
   const [owner, setOwner] = useState<string | null>(txn?.owner ?? null);
   const [excluded, setExcluded] = useState(txn?.isExcluded ?? false);
+  const originalType = txn?.costTypeOverride ?? null;
+  const [costType, setCostType] = useState<CostType | null>(originalType);
+  const showCostType = kind === "expense" && txn?.kind !== "transfer";
   const [businessShare, setBusinessShare] = useState(
     txn && txn.businessSharePct > 0 ? String(txn.businessSharePct) : "",
   );
@@ -233,6 +237,27 @@ function Form({
       ...(categoryId !== null || !txn?.allocations?.length ? { categoryId } : {}),
     };
     if (txn && !manual && txn.description === input.description) delete input.description;
+    if (showCostType && costType !== originalType) {
+      input.costTypeOverride = costType;
+      if (txn) {
+        input.expectedCostType = originalType;
+        // Changing only this classification must not claim a synced memo, mark
+        // an automatic category manual, or remove a split on a manual expense.
+        if (description === txn.description) delete input.description;
+        if (memo === (txn.memo ?? "")) delete input.memo;
+        if (owner === (txn.owner ?? null)) delete input.owner;
+        if (excluded === txn.isExcluded) delete input.excluded;
+        if (business === txn.businessSharePct) delete input.businessSharePct;
+        if (tags === (txn.tags ?? []).join(", ")) delete input.tags;
+        if (categoryId === txn.categoryId && kind === txn.kind) delete input.categoryId;
+        if (account === txn.accountNumber) delete input.account;
+        if (date === txn.date.slice(0, 10)) delete input.date;
+        if (kind === txn.kind && value === Math.abs(txn.chargedAmount)) {
+          delete input.amount;
+          delete input.kind;
+        }
+      }
+    }
     setBusy(true);
     try {
       if (txn) await updateTransactionFields(txn.id, input);
@@ -410,6 +435,27 @@ function Form({
             onCreated={(c) => setCategoryId(c.id)}
           />
         </div>
+        {showCostType && (
+          <div className={field}>
+            <Label htmlFor="mt-cost-type">{tCost("spendingTypeHeading")}</Label>
+            <select
+              className={control}
+              id="mt-cost-type"
+              value={costType ?? ""}
+              onChange={(e) => setCostType((e.target.value || null) as CostType | null)}
+            >
+              <option value="">
+                {tCost("inheritCostType")}
+                {category?.costType ? " · " + tCost(`costType_${category.costType}`) : ""}
+              </option>
+              {(["fixed", "variable", "unplanned"] as const).map((type) => (
+                <option key={type} value={type}>
+                  {tCost(`costType_${type}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className={field}>
           <Label htmlFor="mt-date">{t("date")}</Label>
           <div className="flex flex-wrap items-center gap-2">

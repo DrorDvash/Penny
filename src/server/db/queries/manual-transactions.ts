@@ -1,4 +1,5 @@
 import "server-only";
+import type { CostType } from "@/lib/types";
 import { individualExclusion } from "./card-exclusion";
 import { utcDay } from "@/server/lib/date-utils";
 import type Database from "better-sqlite3";
@@ -29,6 +30,8 @@ export type ManualInput = {
   owner?: unknown;
   excluded?: unknown;
   businessSharePct?: unknown;
+  costTypeOverride?: unknown;
+  expectedCostType?: unknown;
 };
 type Row = { id: number; provider: string; kind: string; account_number: string };
 
@@ -48,6 +51,8 @@ function check(db: Database.Database, ws: number, body: ManualInput, memberIds: 
     owner?: string | null;
     excluded?: boolean;
     businessSharePct?: number;
+    costTypeOverride?: CostType | null;
+    expectedCostType?: CostType | null;
   } = {};
   if (body.kind !== undefined) {
     if (body.kind !== "expense" && body.kind !== "income")
@@ -136,6 +141,13 @@ function check(db: Database.Database, ws: number, body: ManualInput, memberIds: 
       throw new EditError("business share must be a whole percentage from 0 to 100");
     out.businessSharePct = n;
   }
+  for (const key of ["costTypeOverride", "expectedCostType"] as const) {
+    const v = body[key];
+    if (v === undefined) continue;
+    if (v !== null && v !== "fixed" && v !== "variable" && v !== "unplanned")
+      throw new EditError("Invalid cost type");
+    out[key] = v;
+  }
   return out;
 }
 
@@ -188,6 +200,8 @@ export function createManualTransaction(
   const f = check(db, ws, body, memberIds);
   if (!f.kind || f.amount === undefined || !f.date || !f.description)
     throw new EditError("kind, amount, date and description are required");
+  if (f.costTypeOverride != null && f.kind !== "expense")
+    throw new EditError("Cost type applies to expenses only");
   assertCategory(db, ws, f.categoryId, f.kind);
   const account = f.account ?? "cash";
   const provider = account === "cash" ? "cash" : "manual";
@@ -208,8 +222,8 @@ export function createManualTransaction(
         .prepare(
           `INSERT INTO transactions (workspace_id, account_number, date, processed_date, original_amount, original_currency, charged_amount, charged_currency,
          description, memo, type, status, provider, credential_id, sync_run_id, dedup_hash, kind, owner, category_id, category_source, is_excluded, business_share_pct, merchant_key,
-         memo_source, description_source)
-       VALUES (?, ?, ?, ?, ?, 'ILS', ?, 'ILS', ?, ?, 'normal', 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', 'user')`,
+         memo_source, description_source, cost_type_override)
+       VALUES (?, ?, ?, ?, ?, 'ILS', ?, 'ILS', ?, ?, 'normal', 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', 'user', ?)`,
         )
         .run(
           ws,
@@ -231,6 +245,7 @@ export function createManualTransaction(
           f.excluded ? 1 : 0,
           f.businessSharePct ?? 0,
           normalizeMerchant(f.description ?? ""),
+          f.costTypeOverride ?? null,
         ).lastInsertRowid,
     );
     if (f.tags?.length) setTags(db, ws, id, f.tags);
@@ -245,16 +260,22 @@ export function updateTransactionFields(
   id: number,
   body: ManualInput,
   memberIds: string[],
+  hiddenAccounts: string[] = [],
 ) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new EditError("Invalid transaction");
   const row = db
     .prepare(
-      "SELECT id, provider, kind, account_number FROM transactions WHERE workspace_id=? AND id=?",
+      "SELECT id, provider, kind, account_number FROM transactions WHERE workspace_id=? AND id=? AND deleted_at IS NULL",
     )
     .get(ws, id) as Row | undefined;
-  if (!row) throw new EditError("Transaction not found", 404);
+  if (!row || hiddenAccounts.includes(row.account_number))
+    throw new EditError("Transaction not found", 404);
   const f = check(db, ws, body, memberIds);
+  if (f.account && hiddenAccounts.includes(f.account))
+    throw new EditError("Transaction not found", 404);
+  if ((f.expectedCostType === undefined) !== (f.costTypeOverride === undefined))
+    throw new EditError("Expected cost type and override are both required");
   const manual = isManualProvider(row.provider);
   if (
     !manual &&
@@ -270,6 +291,8 @@ export function updateTransactionFields(
   }
   if (Object.keys(f).length === 0) throw new EditError("Nothing to change");
   const kind = f.kind ?? row.kind;
+  if (f.costTypeOverride !== undefined && kind !== "expense")
+    throw new EditError("Cost type applies to expenses only");
   if (f.categoryId !== undefined) assertCategory(db, ws, f.categoryId, kind);
   else if (f.kind && f.kind !== row.kind) f.categoryId = null; // the old category belongs to the other type
   db.transaction(() => {
@@ -292,6 +315,7 @@ export function updateTransactionFields(
     }
     if (f.owner !== undefined) put("owner=?", f.owner);
     if (f.excluded !== undefined) put(`is_excluded=${individualExclusion}`, f.excluded ? 1 : 0);
+    if (f.costTypeOverride !== undefined) put("cost_type_override=?", f.costTypeOverride);
     if (f.businessSharePct !== undefined) put("business_share_pct=?", f.businessSharePct);
     if (f.categoryId !== undefined) {
       put("category_id=?", f.categoryId);
@@ -327,10 +351,22 @@ export function updateTransactionFields(
       put("charged_amount=?", signed);
       put("original_amount=?", signed);
     }
-    if (sets.length)
-      db.prepare(
-        `UPDATE transactions SET ${sets.join(",")}, updated_at=datetime('now') WHERE workspace_id=? AND id=?`,
-      ).run(...vals, ws, id);
+    if (sets.length) {
+      const guard = f.expectedCostType === undefined ? "" : " AND cost_type_override IS ?";
+      const result = db
+        .prepare(
+          `UPDATE transactions SET ${sets.join(",")}, updated_at=datetime('now') WHERE workspace_id=? AND id=? AND deleted_at IS NULL AND account_number=? AND kind=?${guard}`,
+        )
+        .run(
+          ...vals,
+          ws,
+          id,
+          row.account_number,
+          row.kind,
+          ...(f.expectedCostType === undefined ? [] : [f.expectedCostType]),
+        );
+      if (!result.changes) throw new EditError("Transaction changed. Refresh and try again.", 409);
+    }
     if (f.categoryId !== undefined || f.amount !== undefined)
       db.prepare("DELETE FROM transaction_allocations WHERE transaction_id=?").run(id); // a split no longer adds up
     if (f.tags) setTags(db, ws, id, f.tags);
@@ -345,7 +381,7 @@ export function updateTransactionFields(
 export function deleteManualTransaction(db: Database.Database, ws: number, id: number) {
   const row = db
     .prepare(
-      `SELECT provider, kind, ABS(charged_amount) AS amount, substr(date,1,10) AS date, description, category_id AS categoryId, account_number AS account, memo, owner, is_excluded AS excluded, business_share_pct AS businessSharePct
+      `SELECT provider, kind, ABS(charged_amount) AS amount, substr(date,1,10) AS date, description, category_id AS categoryId, account_number AS account, memo, owner, is_excluded AS excluded, business_share_pct AS businessSharePct, cost_type_override AS costTypeOverride
      FROM transactions WHERE workspace_id=? AND id=? AND deleted_at IS NULL`,
     )
     .get(ws, id) as { provider: string; excluded: number; [k: string]: unknown } | undefined;

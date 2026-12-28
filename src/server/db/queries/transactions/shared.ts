@@ -168,6 +168,7 @@ interface TransactionRow {
   sync_run_id: number;
   kind: string;
   business_share_pct: number;
+  cost_type_override?: TransactionWithCategory["costTypeOverride"];
   needs_review: number;
   is_excluded: number;
   owner?: string | null;
@@ -208,6 +209,7 @@ export function mapTransactionRow(row: unknown): TransactionWithCategory {
     syncRunId: r.sync_run_id,
     kind: r.kind as "expense" | "income" | "transfer",
     businessSharePct: r.business_share_pct ?? 0,
+    costTypeOverride: r.cost_type_override ?? null,
     needsReview: r.needs_review === 1,
     isExcluded: !!r.is_excluded,
     createdAt: r.created_at,
