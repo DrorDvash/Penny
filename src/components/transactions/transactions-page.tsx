@@ -21,7 +21,7 @@ import { OwnerSummary } from "./owner-summary";
 import { SettleLedger } from "./settle-ledger";
 import { KidSummary } from "./kid-summary";
 import { useHousehold } from "@/hooks/use-household";
-import { Plus, X, EyeOff, ListChecks } from "lucide-react";
+import { Plus, EyeOff, ListChecks } from "lucide-react";
 import { CleanupSheet } from "./cleanup-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { TransactionSheet } from "./transaction-sheet";
@@ -84,7 +84,6 @@ export function TransactionsPage() {
   const [ownerFilter, setOwnerFilter] = useState<string>(() => params.get("owner") ?? "");
   // Trash: rows hidden from totals, each restorable from its row menu.
   const [hiddenOnly, setHiddenOnly] = useState(() => params.get("hidden") === "1");
-  const tTags = useTranslations("tags");
   const { household } = useHousehold();
   const members = household.members;
   const tManual = useTranslations("manualTxn");
@@ -412,24 +411,12 @@ export function TransactionsPage() {
                     <EyeOff className="size-4" aria-hidden />
                     {tHidden("toggle")}
                   </button>
-                  {tagFilter && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTagFilter(null);
-                        setPage(0);
-                      }}
-                      aria-label={tTags("clearFilter", { tag: tagFilter })}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-muted px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      #{tagFilter} <X className="size-3.5" aria-hidden />
-                    </button>
-                  )}
                 </>
               }
+              tagFilter={tagFilter}
               allTags={(tagsQuery.data?.tags ?? []).map((x) => x.tag)}
               onTagClick={(tag) => {
-                setTagFilter(tag);
+                setTagFilter(tag || null);
                 setPage(0);
               }}
               members={members}

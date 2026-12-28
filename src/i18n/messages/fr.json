@@ -641,7 +641,7 @@
     "outliers": "Opérations inhabituelles",
     "largestExpense": "Dépense la plus importante",
     "largestIncome": "Revenu le plus important",
-    "search": "Rechercher…",
+    "search": "Description, note ou montant…",
     "allCategories": "Toutes les catégories",
     "allAccounts": "Tous les comptes",
     "filterAccount": "Compte",
@@ -707,7 +707,10 @@
     "countChip": "opérations",
     "sumIncome": "Revenus",
     "sumExpenses": "Dépenses",
-    "sumNet": "Net"
+    "sumNet": "Net",
+    "selectionTotals": "Total de la sélection",
+    "includedPending": "Opérations en attente incluses ({count})",
+    "omittedRows": "Éléments exclus ({count}) — virements, opérations masquées ou montants inconnus"
   },
   "dashboard": {
     "syncing": "Synchronisation…",
@@ -3923,7 +3926,8 @@
     "reportMeta": "{count, plural, one {1 opération} other {# opérations}}",
     "reportSentence": "{tag} a coûté {total}, surtout en {category}.",
     "reportSentenceShort": "{tag} a coûté {total}.",
-    "uncategorized": "Non classé"
+    "uncategorized": "Non classé",
+    "allTags": "Toutes les étiquettes"
   },
   "property": {
     "detailsTitle": "Détails du logement (facultatif)",
