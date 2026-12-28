@@ -123,6 +123,24 @@ export function TransactionsFilters({
           }}
         />
       </TransactionMultiFilter>
+      {table.onTagClick && (table.allTags.length > 0 || table.tagFilter) && (
+        <select
+          value={table.tagFilter ?? ""}
+          aria-label={table.tTags("allTags")}
+          className="h-11 max-w-48 rounded-lg border bg-background px-2 text-sm"
+          onChange={(e) => table.onTagClick?.(e.target.value)}
+        >
+          <option value="">{table.tTags("allTags")}</option>
+          {table.tagFilter && !table.allTags.includes(table.tagFilter) && (
+            <option value={table.tagFilter}>#{table.tagFilter}</option>
+          )}
+          {table.allTags.map((tag) => (
+            <option key={tag} value={tag}>
+              #{tag}
+            </option>
+          ))}
+        </select>
+      )}
       {toolbarExtra}
     </>
   );

@@ -641,7 +641,7 @@
     "outliers": "Unusual transactions",
     "largestExpense": "Largest expense",
     "largestIncome": "Largest income",
-    "search": "Search…",
+    "search": "Description, memo or amount…",
     "allCategories": "All categories",
     "allAccounts": "All accounts",
     "filterAccount": "Account",
@@ -707,7 +707,10 @@
     "countChip": "transactions",
     "sumIncome": "Income",
     "sumExpenses": "Expenses",
-    "sumNet": "Net"
+    "sumNet": "Net",
+    "selectionTotals": "Selection totals",
+    "includedPending": "Includes pending transactions ({count})",
+    "omittedRows": "Omitted ({count}) — transfers, hidden rows or unknown amounts"
   },
   "dashboard": {
     "syncing": "Syncing…",
@@ -3923,7 +3926,8 @@
     "reportMeta": "{count, plural, one {1 transaction} other {# transactions}}",
     "reportSentence": "{tag} cost {total}, mostly on {category}.",
     "reportSentenceShort": "{tag} cost {total}.",
-    "uncategorized": "Uncategorized"
+    "uncategorized": "Uncategorized",
+    "allTags": "All tags"
   },
   "property": {
     "detailsTitle": "Home details (optional)",

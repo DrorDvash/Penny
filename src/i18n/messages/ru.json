@@ -641,7 +641,7 @@
     "outliers": "Необычные операции",
     "largestExpense": "Самый большой расход",
     "largestIncome": "Самый большой доход",
-    "search": "Поиск…",
+    "search": "Описание, заметка или сумма…",
     "allCategories": "Все категории",
     "allAccounts": "Все счета",
     "filterAccount": "Счёт",
@@ -707,7 +707,10 @@
     "countChip": "операций",
     "sumIncome": "Доходы",
     "sumExpenses": "Расходы",
-    "sumNet": "Итог"
+    "sumNet": "Итог",
+    "selectionTotals": "Итоги выбранных операций",
+    "includedPending": "Включены ожидающие операции ({count})",
+    "omittedRows": "Исключены ({count}) — переводы, скрытые операции или неизвестные суммы"
   },
   "dashboard": {
     "syncing": "Синхронизация…",
@@ -3923,7 +3926,8 @@
     "reportMeta": "{count, plural, one {# операция} few {# операции} many {# операций} other {# операции}}",
     "reportSentence": "{tag}: потрачено {total}, больше всего на «{category}».",
     "reportSentenceShort": "{tag}: потрачено {total}.",
-    "uncategorized": "Без категории"
+    "uncategorized": "Без категории",
+    "allTags": "Все метки"
   },
   "property": {
     "detailsTitle": "О жилье (необязательно)",
