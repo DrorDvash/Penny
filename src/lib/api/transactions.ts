@@ -366,6 +366,7 @@ export type ManualTransactionInput = {
   businessSharePct?: number;
   costTypeOverride?: CostType | null;
   expectedCostType?: CostType | null;
+  costRule?: { version: string; amount: boolean; current: boolean };
 };
 
 export function createManualTransaction(input: ManualTransactionInput) {

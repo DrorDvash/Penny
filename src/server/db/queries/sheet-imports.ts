@@ -1,4 +1,5 @@
 import "server-only";
+import { beginCostBatch } from "@/server/db/queries/cost-memory";
 
 import { getDb } from "../index";
 import { computeDedupHash } from "../../lib/dedup";
@@ -55,6 +56,7 @@ export function insertSheetRows(
 ): { batchId: number; ids: number[]; added: number; flags: boolean[] } {
   const db = getDb();
   return db.transaction(() => {
+    const finishCosts = beginCostBatch(workspaceId);
     const batchId = Number(
       db
         .prepare(
@@ -157,6 +159,7 @@ export function insertSheetRows(
       if (r.categoryId != null)
         recordMerchantCategory(workspaceId, r.description, r.categoryId, r.kind, "user");
     }
+    finishCosts();
     return { batchId, ids, added: ids.length, flags };
   })();
 }

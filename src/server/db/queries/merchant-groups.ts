@@ -20,6 +20,7 @@ import { getAllCategories } from "./categories";
 import { rowCurrency } from "@/lib/transaction-period";
 import { parseMoneyToMinor } from "@/lib/money-contract";
 type Kind = "income" | "expense";
+export type MerchantRow = Row;
 type Row = {
   id: number;
   account: number;
@@ -43,7 +44,7 @@ type Row = {
   ai: number | null;
 };
 
-function digest(value: unknown) {
+export function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
@@ -61,7 +62,7 @@ function conflict(): never {
 
 // Workspace rules are shared. Never expose private or totals-only sources here,
 // including to the server administrator. Recheck all rows on apply and undo.
-function rows(ws: number, ids?: number[], undo = false): Row[] {
+export function sharedMerchantRows(ws: number, ids?: number[], undo = false): Row[] {
   const custom = listGenericPatterns(ws);
   const result = getDb()
     .prepare(
@@ -112,11 +113,11 @@ function mappings(ws: number) {
 }
 
 type Mapping = ReturnType<typeof mappings> extends Map<string, infer M> ? M : never;
-function sourceId(row: Row) {
+export function sourceId(row: Row) {
   return digest([row.account, row.credential, row.provider]);
 }
 
-function identity(description: string) {
+export function identity(description: string) {
   const key = normalizeMerchant(description);
   // Broad processor aliases must not collapse unrelated products.
   return digest(
@@ -149,7 +150,7 @@ export function bulkRuleKey(kind: string, value: string) {
   return ruleKey(null, kind, "merchant", value);
 }
 // Conditions are derived from the authorized source row, never from client amounts or memo text.
-function amounts(r: Row) {
+export function amounts(r: Row) {
   const currency = rowCurrency(r);
   if (currency === "XXX" || currency.length !== 3) return "";
   try {
@@ -221,7 +222,7 @@ export function scopedMatches(ws: number, ids: number[]) {
     match = matchingRules(saved);
   const hits = new Map<number, { categoryId: number; merchantKey: string; kind: Kind }>();
   if (saved.size && ids.length)
-    for (const row of rows(ws, ids)) {
+    for (const row of sharedMerchantRows(ws, ids)) {
       const entry = match(row).find(
         ({ entry }) => !bankNarrative(row.description) || specificity(flags(entry.key)) > 0,
       )?.entry;
@@ -246,7 +247,7 @@ function learnedGroups(ws: number, saved: Map<string, Mapping>, visible?: Row[])
     }
   >();
   const match = matchingRules(saved);
-  const shared = visible ?? rows(ws, undefined, true);
+  const shared = visible ?? sharedMerchantRows(ws, undefined, true);
   const legacy = lookupMerchantCategoriesBulk(
     ws,
     shared.map((r) => r.description),
@@ -326,7 +327,7 @@ function inventory(ws: number, transactionId?: number) {
   const categories = getAllCategories(ws, undefined, { leavesOnly: true }).map(
     ({ id, name, kind }) => ({ id, name, kind }),
   );
-  const visible = rows(ws, undefined, true);
+  const visible = sharedMerchantRows(ws, undefined, true);
   const saved = mappings(ws),
     match = matchingRules(saved);
   const learned = [...learnedGroups(ws, saved, visible).values()];
@@ -502,7 +503,7 @@ export function applyMerchantGroup(
         )
           conflict();
       const token = "merchant-" + randomUUID();
-      const after = rows(
+      const after = sharedMerchantRows(
         ws,
         items.map((r) => r.id),
         true,
@@ -551,9 +552,9 @@ export function undoMerchantGroup(ws: number, actor: number, token: string) {
       const snap = JSON.parse(saved.data) as Snapshot;
       if (
         snap.actor !== actor ||
-        rows(ws, snap.guard, true).length !== snap.guard.length ||
+        sharedMerchantRows(ws, snap.guard, true).length !== snap.guard.length ||
         digest(
-          rows(
+          sharedMerchantRows(
             ws,
             snap.before.map((r) => r.id),
             true,

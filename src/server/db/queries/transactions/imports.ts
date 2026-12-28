@@ -1,5 +1,6 @@
 import "server-only";
 
+import { beginCostBatch } from "../cost-memory";
 import { computeDedupHash } from "../../../lib/dedup";
 import { normalizeMerchant } from "@/lib/merchant-normalize";
 import { detectKind } from "../../../lib/transfers";
@@ -79,6 +80,7 @@ export function saveSyncTransactions(
 ): InsertResult & { prunedPending: number; postProcessJobId: number | null } {
   const db = getDb();
   return db.transaction(() => {
+    const finishCosts = beginCostBatch(workspaceId, true);
     const cards = importCardPolicy(workspaceId, provider, credentialId);
     transactions = transactions.filter((t) => cards.include(t.accountNumber));
     scrapedAccounts = scrapedAccounts.filter((n) => cards.include(n));
@@ -86,6 +88,7 @@ export function saveSyncTransactions(
     // A charge captured from a bank text folds into its bank twin here, so it never counts twice.
     matchCapturedCharges(db, workspaceId, syncRunId);
     cards.apply();
+    finishCosts();
     const accounts = [...new Set(scrapedAccounts)];
     let prunedPending = 0;
     if (accounts.length > 0) {
@@ -218,6 +221,7 @@ export function insertFileImport(
 ): { batchId: number; added: number } {
   const db = getDb();
   return db.transaction(() => {
+    const finishCosts = beginCostBatch(workspaceId);
     const runId = Number(
       db
         .prepare(
@@ -321,6 +325,7 @@ export function insertFileImport(
         normalizeMerchant(r.description),
       ).changes;
     }
+    finishCosts();
     return { batchId: runId, added };
   })();
 }

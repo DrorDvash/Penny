@@ -6,7 +6,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { loadPreference, storePreference } from "@/lib/preference-sync";
 import { randomId } from "@/lib/random-id";
 import { parseTemplates, upsertTemplate, type TxnTemplate } from "@/lib/transaction-templates";
-import { shekels } from "@/lib/money";
+import { fetchJSON } from "@/lib/api/core";
+import { rowCurrency } from "@/lib/transaction-period";
+import { formatMoney, shekels } from "@/lib/money";
 import { parseAmount } from "@/lib/quick-add";
 import { BookmarkPlus, ChevronDown, Lock, X } from "lucide-react";
 import { toast } from "sonner";
@@ -170,6 +172,30 @@ function Form({
   const originalType = txn?.costTypeOverride ?? null;
   const [costType, setCostType] = useState<CostType | null>(originalType);
   const showCostType = kind === "expense" && txn?.kind !== "transfer";
+  const [costScope, setCostScope] = useState("one");
+  const [currentOnly, setCurrentOnly] = useState(false);
+  const canLearn = !!(
+    showCostType &&
+    costType &&
+    txn &&
+    !manual &&
+    txn.status === "completed" &&
+    txn.chargedAmount < 0 &&
+    !txn.allocations?.length &&
+    !excluded &&
+    txn.description === description
+  );
+  const preview = useQuery({
+    queryKey: ["cost-preview", txn?.id, txn?.updatedAt],
+    queryFn: () =>
+      fetchJSON<{ version?: string; amount?: boolean }>("/api/rules/merchants?costFor=" + txn!.id, {
+        cache: "no-store",
+      }),
+    enabled: canLearn,
+    retry: false,
+    gcTime: 0,
+  });
+  const version = canLearn && !preview.isError ? preview.data?.version : undefined;
   const [businessShare, setBusinessShare] = useState(
     txn && txn.businessSharePct > 0 ? String(txn.businessSharePct) : "",
   );
@@ -237,7 +263,10 @@ function Form({
       ...(categoryId !== null || !txn?.allocations?.length ? { categoryId } : {}),
     };
     if (txn && !manual && txn.description === input.description) delete input.description;
-    if (showCostType && costType !== originalType) {
+    if (costScope !== "one" && canLearn && !version) return toast.error(t("failed"));
+    if (version && costScope !== "one")
+      input.costRule = { version, current: currentOnly, amount: costScope === "amount" };
+    if (showCostType && (costType !== originalType || input.costRule)) {
       input.costTypeOverride = costType;
       if (txn) {
         input.expectedCostType = originalType;
@@ -442,7 +471,11 @@ function Form({
               className={control}
               id="mt-cost-type"
               value={costType ?? ""}
-              onChange={(e) => setCostType((e.target.value || null) as CostType | null)}
+              onChange={(e) => {
+                setCostType((e.target.value || null) as CostType | null);
+                setCostScope("one");
+                setCurrentOnly(false);
+              }}
             >
               <option value="">
                 {tCost("inheritCostType")}
@@ -454,6 +487,44 @@ function Form({
                 </option>
               ))}
             </select>
+            {version && txn && (
+              <>
+                <Label className="mt-2" htmlFor="mt-cost-scope">
+                  {tCost("costScope")}
+                </Label>
+                <select
+                  id="mt-cost-scope"
+                  className={control}
+                  value={costScope}
+                  onChange={(e) => setCostScope(e.target.value)}
+                >
+                  <option value="one">{tCost("costOne")}</option>
+                  <option value="merchant">{tCost("costMerchant")}</option>
+                  {preview.data?.amount && (
+                    <option value="amount" data-money>
+                      {tCost("costAmount", {
+                        amount: formatMoney(Math.abs(txn.chargedAmount), {
+                          locale,
+                          currency: rowCurrency(txn),
+                          digits: 2,
+                        }),
+                      })}
+                    </option>
+                  )}
+                </select>
+                {costScope !== "one" && (
+                  <label className="flex min-h-11 items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={currentOnly}
+                      onChange={(e) => setCurrentOnly(e.target.checked)}
+                    />
+                    {tCost("costCurrent")}
+                  </label>
+                )}
+              </>
+            )}
           </div>
         )}
         <div className={field}>

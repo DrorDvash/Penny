@@ -1,4 +1,5 @@
 import "server-only";
+import { beginCostBatch } from "@/server/db/queries/cost-memory";
 
 import { randomUUID } from "crypto";
 import { ApiError } from "@/server/lib/api-error";
@@ -222,6 +223,7 @@ export function saveImport(input: SaveImportInput): SaveImportResult {
   );
 
   db.transaction(() => {
+    const finishCosts = beginCostBatch(input.workspaceId);
     // The replay markers are part of the same transaction as the rows and counts: a failed
     // attempt rolls them back, so a retry is not answered from an empty batch.
     syncRunId = createLegacySyncRun(input.workspaceId, input.fileName ?? null);
@@ -411,6 +413,7 @@ export function saveImport(input: SaveImportInput): SaveImportResult {
       });
     });
 
+    finishCosts();
     finalizeBatch(input.workspaceId, batchId, {
       added: counts.added,
       duplicates: counts.duplicates,

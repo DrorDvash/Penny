@@ -1,3 +1,5 @@
+import { accessEnabled, currentUser } from "@/server/lib/user-access";
+import { rememberCost } from "@/server/db/queries/cost-memory";
 import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { handle } from "@/server/lib/api-error";
 import { positiveIdString } from "@/server/lib/api-input";
@@ -62,7 +64,23 @@ export const PATCH = handle("transactions/manual", async (request: Request) => {
     const body = await readValidatedJson(request, manualBodySchema);
     return run(() => {
       const id = idParam(request);
-      updateTransactionFields(getDb(), ws, id, body, memberIds(ws), viewerHiddenRows(request, ws));
+      const db = getDb();
+      db.transaction(() => {
+        if (body.costRule !== undefined) {
+          if (accessEnabled() && !currentUser(request)?.isAdmin)
+            throw new EditError("Forbidden", 403);
+          if (body.description !== undefined || !body.costTypeOverride)
+            throw new EditError("Choose an expense type without renaming the merchant");
+        }
+        updateTransactionFields(db, ws, id, body, memberIds(ws), viewerHiddenRows(request, ws));
+        if (body.costRule !== undefined)
+          rememberCost(
+            ws,
+            id,
+            body.costTypeOverride as import("@/lib/types").CostType,
+            body.costRule,
+          );
+      }).immediate();
       writeAudit({
         workspaceId: ws,
         actor: "local",

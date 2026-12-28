@@ -2,11 +2,11 @@
   "locale": "fr",
   "status": "approved",
   "reviewer": "Codex (automated)",
-  "scope": "app: flexible spending and transaction cost type",
+  "scope": "app: expense rules and recurring charge actions",
   "reviewedAt": "2026-12-28",
   "method": "automated translation pipeline with structured review checks (native speaker sign-off advised before a perfect-score claim)",
   "hashes": {
-    "app": "4166f9db68453bada4edf9a16db834e0a980b9627f789a8f5a308b341b28373e",
+    "app": "4383e63e7bae1fde4a8615683497d3d3c33667991a08761e6b90841fc10ee84c",
     "desktop": "1e7b5fc384ec43ac8b25f8a220f3f792b2bbfa8b1b94574d5b91945feb6807f7",
     "site": "d3d34de167723701aedabff0bff48c707d28faac2b8034f6b61b58a24af54859"
   }

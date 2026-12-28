@@ -14,7 +14,12 @@ import { fetchJSON, jsonBody } from "@/lib/api/core";
 import { useActiveWorkspaceId, useActiveProfileId } from "@/lib/workspace-store";
 import type { merchantPreview } from "@/server/db/queries/merchant-groups";
 
-type Preview = ReturnType<typeof merchantPreview>;
+import type { listCostRules } from "@/server/db/queries/cost-memory";
+import { formatMoney } from "@/lib/money";
+import { useLocale } from "next-intl";
+type Preview = ReturnType<typeof merchantPreview> & {
+  costRules?: ReturnType<typeof listCostRules>;
+};
 type Group = Preview["groups"][number];
 const url = "/api/rules/merchants";
 
@@ -74,6 +79,8 @@ type Inline = {
 };
 export function GroupList({ inline }: { inline?: Inline } = {}) {
   const t = useTranslations("rules");
+  const costText = useTranslations("settings.categoryDetail");
+  const locale = useLocale();
   const cat = useTranslations("categoriesSeeded");
   const cache = useQueryClient();
   const [data, setData] = useState<Preview | undefined>(inline?.entry.preview);
@@ -140,14 +147,14 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
     setDuplicate(false);
     change({ ...defaults, version: data?.version ?? "", sources: group ? [group.sourceId] : [] });
   }
-  async function refresh(action?: "apply" | "undo" | "single", forget?: string) {
+  async function refresh(action?: "apply" | "undo" | "single", forget?: string, cost = false) {
     if (busy) return;
     setBusy(true);
     setError(false);
     setNotice("");
     try {
       if (forget) {
-        await fetchJSON(url, jsonBody("POST", { forget }));
+        await fetchJSON(url, jsonBody("POST", cost ? { forgetCost: forget } : { forget }));
         setNotice(t("groupForgot"));
       } else if ((action === "apply" || action === "single") && selected && category) {
         const result = await fetchJSON<{ token: string; count: number }>(
@@ -539,6 +546,46 @@ export function GroupList({ inline }: { inline?: Inline } = {}) {
               {t("groupUndo")}
             </Button>
           </div>
+        )}
+        {!!data?.costRules?.length && (
+          <details className="min-w-0 rounded-xl border border-border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">
+              {costText("costLearned")} ({data.costRules.length})
+            </summary>
+            {data.costRules.map((rule) => {
+              const [currency, minor] = rule.amount?.split(":") ?? [];
+              return (
+                <div
+                  key={rule.revision}
+                  className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2"
+                >
+                  <div>
+                    <bdi>{rule.description}</bdi> · {costText(`costType_${rule.cost}`)} ·{" "}
+                    <bdi>{rule.label ?? t("groupAll")}</bdi>
+                    {minor && (
+                      <bdi data-money>
+                        {" "}
+                        ·{" "}
+                        {formatMoney(Math.abs(Number(minor)) / 100, {
+                          currency,
+                          locale,
+                          digits: 2,
+                        })}
+                      </bdi>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => refresh(undefined, rule.revision, true)}
+                  >
+                    {t("groupForget")}
+                  </Button>
+                </div>
+              );
+            })}
+          </details>
         )}
         {data && data.learned.length > 0 && (
           <details className="min-w-0 rounded-xl border border-border p-3 text-sm">

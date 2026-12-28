@@ -77,6 +77,8 @@ interface SheetOptions {
 function sheetFetch(options: SheetOptions = {}) {
   return stubFetch((input, init) => {
     const url = String(input);
+    if (url.startsWith("/api/rules/merchants?costFor="))
+      return jsonResponse({ version: "a".repeat(64), amount: true });
     const method = init?.method ?? "GET";
     if (url.startsWith("/api/preferences?key=")) return jsonResponse({ value: null, revision: 1 });
     if (url === "/api/preferences" && method === "PUT") return jsonResponse({ revision: 2 });
@@ -317,5 +319,28 @@ it.each([
   expect(requestBody(fetchMock, "/api/transactions/manual?id=9", "PATCH")).toEqual({
     costTypeOverride: value || null,
     expectedCostType: old || null,
+  });
+});
+
+it("offers an optional future match on a posted expense without changing its category", async () => {
+  const fetchMock = sheetFetch();
+  const user = userEvent.setup();
+  const close = vi.fn();
+  renderWithQuery(
+    <TransactionSheet open txn={makeTxn({ provider: "max" })} onOpenChange={close} />,
+  );
+  await user.selectOptions(
+    await screen.findByLabelText("settings.categoryDetail.spendingTypeHeading"),
+    "fixed",
+  );
+  const scope = await screen.findByLabelText("settings.categoryDetail.costScope");
+  expect(scope).toHaveValue("one");
+  await user.selectOptions(scope, "merchant");
+  await user.click(screen.getByRole("button", { name: "manualTxn.save" }));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(requestBody(fetchMock, "/api/transactions/manual?id=9", "PATCH")).toEqual({
+    costTypeOverride: "fixed",
+    expectedCostType: null,
+    costRule: { version: "a".repeat(64), amount: false, current: false },
   });
 });
