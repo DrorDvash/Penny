@@ -38,8 +38,7 @@ describe("Hapoalim verification", () => {
       <>
         <SyncProgressDialog
           open
-          providers={["hapoalim"]}
-          rows={[]}
+          rows={[{ provider: "hapoalim", status: "running", added: 0, updated: 0 }]}
           stage={null}
           done={false}
           summary={null}

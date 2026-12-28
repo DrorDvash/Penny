@@ -665,7 +665,7 @@
     "outliers": "Unusual transactions",
     "largestExpense": "Largest expense",
     "largestIncome": "Largest income",
-    "search": "Search…",
+    "search": "Description, memo or amount…",
     "allCategories": "All categories",
     "allAccounts": "All accounts",
     "filterAccount": "Account",
@@ -731,7 +731,10 @@
     "countChip": "transactions",
     "sumIncome": "Income",
     "sumExpenses": "Expenses",
-    "sumNet": "Net"
+    "sumNet": "Net",
+    "selectionTotals": "Selection totals",
+    "includedPending": "Includes pending transactions ({count})",
+    "omittedRows": "Omitted ({count}) — transfers, hidden rows or unknown amounts"
   },
   "dashboard": {
     "syncing": "Syncing…",
@@ -3956,7 +3959,8 @@
     "reportMeta": "{count, plural, one {1 transaction} other {# transactions}}",
     "reportSentence": "{tag} cost {total}, mostly on {category}.",
     "reportSentenceShort": "{tag} cost {total}.",
-    "uncategorized": "Uncategorized"
+    "uncategorized": "Uncategorized",
+    "allTags": "All tags"
   },
   "property": {
     "detailsTitle": "Home details (optional)",
@@ -4625,7 +4629,7 @@
     "failed": "Couldn't save. Check the values and that the app is still running, then try again."
   },
   "kids": {
-    "filter": "By child",
+    "filter": "Child report",
     "all": "Everyone",
     "age": "Age {age}",
     "thisMonth": "This month",
@@ -7485,6 +7489,8 @@
       "focus": "Focus"
     },
     "pages": {
+      "moneyCenter": "Money Center",
+      "userAccess": "People, permissions and devices",
       "controlTower": "Control Tower",
       "home": "Dashboard",
       "today": "Today",
