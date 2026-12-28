@@ -109,6 +109,7 @@ function loadPendingByAccount(
 }
 
 export interface Insights {
+  ignoredSeries: Series[];
   series: Series[];
   installments: ProjectedPayment[];
   /** Per-card inputs for forecastCards. */
@@ -138,27 +139,23 @@ function billingDayOf(billingDates: string[], fallback: number): number {
   return best;
 }
 
-export function loadInsights(
+const normalizeRow = (r: Row) => ({ ...r, merchant: normalizeMerchant(r.description) });
+
+/** Recheck decisions against the same visible series without rebuilding every forecast on write. */
+export function loadRecurringSeries(
   workspaceId: number,
   today: string,
-  fallbackBillingDay = 10,
-  excludeAccounts: string[] = [],
-): Insights {
-  const rows = loadRows(workspaceId, excludeAccounts);
-  // Scrapers store expenses negative; refunds (positive) are kept so recurring detection can ignore them.
-  const norm = rows.map((r) => ({ ...r, merchant: normalizeMerchant(r.description) }));
-
+  excludeAccounts: string[],
+  norm = loadRows(workspaceId, excludeAccounts).map(normalizeRow),
+) {
   // Installment plans are projected separately; as monthly charges they would also look like subscriptions.
   // Series the person made by hand own their attached charges; detection only looks at the rest.
-  const manualAll = createManualRecurring(getDb(), workspaceId).forInsights();
-  const manual = {
-    ...manualAll,
-    series: manualAll.series.filter((s) => !excludeAccounts.includes(s.account)),
-  };
+  const manual = createManualRecurring(getDb(), workspaceId).forInsights(excludeAccounts);
   const detected = detectRecurring(
     norm
       .filter((r) => !(r.total != null && r.total > 1) && !manual.owned.has(r.id))
       .map((r) => ({
+        transactionId: r.id,
         merchant: r.merchant,
         account: r.account,
         currency: r.currency,
@@ -178,11 +175,26 @@ export function loadInsights(
       );
       return last ? { ...s, billingLagDays: daysBetween(last.date, last.billingDate) } : s;
     });
+  const ignoredSeries: Series[] = [];
   const series: Series[] = applyRecurringReview(
-    [...detected, ...manual.series],
+    [...detected, ...manual.series.map((s) => ({ ...s, reviewId: -s.manualId }))],
     listInsightState(workspaceId),
     today,
+    ignoredSeries,
   );
+  return { series, ignoredSeries };
+}
+
+export function loadInsights(
+  workspaceId: number,
+  today: string,
+  fallbackBillingDay = 10,
+  excludeAccounts: string[] = [],
+): Insights {
+  const rows = loadRows(workspaceId, excludeAccounts);
+  // Scrapers store expenses negative; refunds (positive) are kept so recurring detection can ignore them.
+  const norm = rows.map(normalizeRow);
+  const { series, ignoredSeries } = loadRecurringSeries(workspaceId, today, excludeAccounts, norm);
 
   const installments = projectInstallments(
     norm
@@ -273,5 +285,5 @@ export function loadInsights(
     };
   });
 
-  return { series, installments, cards, anomalies, monthTotal, topCategories };
+  return { series, ignoredSeries, installments, cards, anomalies, monthTotal, topCategories };
 }

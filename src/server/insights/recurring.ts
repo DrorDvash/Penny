@@ -3,6 +3,7 @@ import "server-only";
 import { dayNumber } from "../lib/date-utils";
 
 export interface RecurringTxn {
+  transactionId?: number;
   /** Normalized merchant key. */
   merchant: string;
   /** Card account the charge was made on. */
@@ -17,6 +18,8 @@ export interface RecurringTxn {
 export type Cadence = "weekly" | "monthly" | "yearly";
 
 export interface Series {
+  /** Earliest inserted row in the current chain. Negative IDs identify manual series. */
+  reviewId?: number;
   merchant: string;
   account: string;
   currency: string;
@@ -80,8 +83,15 @@ function seriesFromChain(sorted: RecurringTxn[]): Series | null {
   }
   if (chain.length < 2) return null;
 
+  // Anchor only to this run. A new series after a long gap needs a fresh decision.
+  let reviewId: number | undefined;
+  for (const { transactionId } of chain) {
+    if (transactionId != null && (reviewId == null || reviewId > transactionId))
+      reviewId = transactionId;
+  }
   const amounts = chain.map((c) => Math.abs(c.amount));
   return {
+    ...(reviewId != null && { reviewId }),
     merchant: sorted[0].merchant,
     account: sorted[0].account,
     currency: sorted[0].currency,
