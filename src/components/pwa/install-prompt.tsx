@@ -36,7 +36,10 @@ function isDesktopShell(): boolean {
   return /Electron\//i.test(navigator.userAgent);
 }
 
+let dismissedWithoutStorage = false;
+
 function wasDismissed(): boolean {
+  if (dismissedWithoutStorage) return true;
   try {
     return window.localStorage.getItem(DISMISS_KEY) === "1";
   } catch {
@@ -48,7 +51,8 @@ function rememberDismissal(): void {
   try {
     window.localStorage.setItem(DISMISS_KEY, "1");
   } catch {
-    // Private mode; the prompt can appear again next launch.
+    // Remember this visit even if browser storage is blocked or full.
+    dismissedWithoutStorage = true;
   }
 }
 
