@@ -77,6 +77,7 @@ export function InsightsView({ part }: { part: "ahead" | "recurring" }) {
     !banks.data?.some((bank) => bank.lastSyncAt) &&
     data.forecast.length === 0 &&
     data.series.length === 0 &&
+    !data.ignoredSeries?.length &&
     data.installments.plans.length === 0
   )
     return (
@@ -246,9 +247,19 @@ function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: numb
   const rel = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const qc = useQueryClient();
   const review = useMutation({
-    mutationFn: ({ merchant, action }: { merchant: string; action: "keep" | "ignore" }) =>
-      reviewRecurring(merchant, action),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["insights"] }),
+    mutationFn: ({
+      row,
+      action,
+    }: {
+      row: InsightsPayload["series"][number];
+      action: "keep" | "ignore" | "restore";
+    }) => reviewRecurring(row.merchant, action, row.reviewId),
+    onSuccess: () =>
+      Promise.all(
+        ["insights", "cash-ahead", "balance-forecast", "periodic"].map((key) =>
+          qc.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
   });
   // Soonest charge first, so the list reads as "what's next".
   const rows = data.series
@@ -350,43 +361,26 @@ function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: numb
                                   : t("reviewedUntil", { date: s.reviewAfter })}
                               </span>
                             )}
-                            {s.status === "candidate" && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="min-h-6 underline decoration-dotted underline-offset-2"
-                                  disabled={review.isPending}
-                                  onClick={() =>
-                                    review.mutate({ merchant: s.merchant, action: "keep" })
-                                  }
-                                >
-                                  {t("keepSubscription")}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="min-h-6 underline decoration-dotted underline-offset-2"
-                                  disabled={review.isPending}
-                                  onClick={() =>
-                                    review.mutate({ merchant: s.merchant, action: "ignore" })
-                                  }
-                                >
-                                  {t("notSubscription")}
-                                </button>
-                              </>
+                            {(!s.reviewAfter || s.reviewAfter <= today) && (
+                              <button
+                                type="button"
+                                className="min-h-8 underline decoration-dotted underline-offset-2"
+                                disabled={review.isPending}
+                                onClick={() => review.mutate({ row: s, action: "keep" })}
+                              >
+                                {t("keepSubscription")}
+                              </button>
                             )}
-                            {s.status !== "candidate" &&
-                              (!s.reviewAfter || s.reviewAfter <= today) && (
-                                <button
-                                  type="button"
-                                  className="min-h-6 underline decoration-dotted underline-offset-2"
-                                  disabled={review.isPending}
-                                  onClick={() =>
-                                    review.mutate({ merchant: s.merchant, action: "keep" })
-                                  }
-                                >
-                                  {t("keepSubscription")}
-                                </button>
-                              )}
+                            {s.reviewId != null && s.reviewId > 0 && (
+                              <button
+                                type="button"
+                                className="min-h-8 underline decoration-dotted underline-offset-2"
+                                disabled={review.isPending}
+                                onClick={() => review.mutate({ row: s, action: "ignore" })}
+                              >
+                                {t("notSubscription")}
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -413,6 +407,35 @@ function Subscriptions({ data, money }: { data: InsightsPayload; money: (n: numb
                 </ul>
               </section>
             ))
+        )}
+        {review.isError && (
+          <p role="alert" className="text-sm text-expense">
+            {t("reviewFailed")}
+          </p>
+        )}
+        {!!data.ignoredSeries?.length && (
+          <details className="mt-3 border-t pt-3 text-sm">
+            <summary className="cursor-pointer">
+              {t("ignoredSubscriptions")} ({data.ignoredSeries.length})
+            </summary>
+            <ul>
+              {data.ignoredSeries.map((row) => (
+                <li key={row.reviewId} className="flex items-center justify-between gap-2 py-1">
+                  <span className="min-w-0 break-words">
+                    {row.merchant} · <bdi>{money(row.expectedAmount)}</bdi>
+                  </span>
+                  <button
+                    type="button"
+                    className="min-h-10 shrink-0 underline"
+                    disabled={review.isPending}
+                    onClick={() => review.mutate({ row, action: "restore" })}
+                  >
+                    {t("restoreSubscription")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </CardContent>
     </Card>

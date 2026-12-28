@@ -4,7 +4,8 @@ import { loadInsights } from "@/server/insights/data";
 import { forecastCards } from "@/server/insights/forecast";
 import { openInstallments } from "@/server/insights/installments";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
-import { viewerExcludedAccounts } from "@/server/lib/account-privacy";
+import type { Series } from "@/server/insights/recurring";
+import { viewerHiddenRows } from "@/server/lib/account-privacy";
 import { israelToday } from "@/server/lib/date-utils";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +13,16 @@ export const dynamic = "force-dynamic";
 export const GET = handle("insights", async (request: Request) => {
   const workspaceId = getWorkspaceIdFromRequest(request);
   const today = israelToday();
-  const hidden = viewerExcludedAccounts(request, workspaceId).hidden;
-  const i = loadInsights(workspaceId, today, Number(process.env.CARD_BILLING_DAY) || 10, hidden);
+  const hidden = viewerHiddenRows(request, workspaceId);
+  const ignoredSeries: Series[] = [];
+  const i = loadInsights(
+    workspaceId,
+    today,
+    Number(process.env.CARD_BILLING_DAY) || 10,
+    hidden,
+    undefined,
+    ignoredSeries,
+  );
   const forecast = forecastCards({
     today,
     cards: i.cards,
@@ -22,6 +31,7 @@ export const GET = handle("insights", async (request: Request) => {
   });
   return NextResponse.json({
     series: i.series,
+    ignoredSeries,
     forecast,
     anomalies: i.anomalies,
     installments: openInstallments(i.installments, today),

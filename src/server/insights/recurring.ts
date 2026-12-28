@@ -3,6 +3,7 @@ import "server-only";
 import { dayNumber } from "../lib/date-utils";
 
 export interface RecurringTxn {
+  transactionId?: number;
   /** Normalized merchant key. */
   merchant: string;
   /** Card account the charge was made on. */
@@ -17,6 +18,8 @@ export interface RecurringTxn {
 export type Cadence = "weekly" | "monthly" | "yearly";
 
 export interface Series {
+  /** Earliest inserted row in this detected cluster. Negative IDs identify manual series. */
+  reviewId?: number;
   merchant: string;
   account: string;
   currency: string;
@@ -165,7 +168,17 @@ export function detectRecurring(txns: RecurringTxn[]): Series[] {
 
     for (const cluster of clusters) {
       const series = seriesFromChain(cluster.txns);
-      if (series) out.push(series);
+      if (series) {
+        // New imports and backfilled dates leave the oldest stored ID unchanged.
+        for (const row of cluster.txns) {
+          if (
+            row.transactionId != null &&
+            (series.reviewId == null || series.reviewId > row.transactionId)
+          )
+            series.reviewId = row.transactionId;
+        }
+        out.push(series);
+      }
     }
   }
   return out;

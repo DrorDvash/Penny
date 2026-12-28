@@ -161,6 +161,7 @@ export function loadInsights(
   fallbackBillingDay = 10,
   excludeAccounts: string[] = [],
   key?: CardKey,
+  ignored?: Series[],
 ): Insights {
   const rows = loadRows(workspaceId, excludeAccounts, key);
   // Scrapers store expenses negative; refunds (positive) are kept so recurring detection can ignore them.
@@ -177,6 +178,7 @@ export function loadInsights(
     norm
       .filter((r) => !(r.total != null && r.total > 1) && !manual.owned.has(r.id))
       .map((r) => ({
+        transactionId: r.id,
         merchant: r.merchant,
         account: r.account,
         currency: r.currency,
@@ -197,9 +199,10 @@ export function loadInsights(
       return last ? { ...s, billingLagDays: daysBetween(last.date, last.billingDate) } : s;
     });
   const series: Series[] = applyRecurringReview(
-    [...detected, ...manual.series],
+    [...detected, ...manual.series.map((s) => ({ ...s, reviewId: -s.manualId }))],
     listInsightState(workspaceId),
     today,
+    ignored,
   );
 
   const installments = projectInstallments(
