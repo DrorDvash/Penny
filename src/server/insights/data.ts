@@ -34,7 +34,13 @@ function excludeClause(column: string, accounts: string[]) {
     : { sql: "", params: [] as string[] };
 }
 
-function loadRows(workspaceId: number, excludeAccounts: string[] = []): Row[] {
+type CardKey = (
+  number: string,
+  provider: string,
+  id: number | null,
+  login: number | null,
+) => string | undefined;
+function loadRows(workspaceId: number, excludeAccounts: string[] = [], key?: CardKey): Row[] {
   const excluded = excludeClause("t.account_number", excludeAccounts);
   return (
     getDb()
@@ -42,7 +48,8 @@ function loadRows(workspaceId: number, excludeAccounts: string[] = []): Row[] {
         `SELECT t.id, t.description, t.charged_amount as amount, t.personal_amount as personal,
               COALESCE(t.charged_currency, t.original_currency) as currency,
               t.date as date, t.processed_date as billingDate,
-              t.account_number as account, t.installment_number as num, t.installment_total as total,
+              t.account_id AS accountId, t.credential_id AS login, t.account_number as account,
+              t.installment_number as num, t.installment_total as total,
               c.name as category, t.provider as provider
        FROM transactions t LEFT JOIN categories c ON t.category_id = c.id
        WHERE t.workspace_id = ? AND t.status = 'completed' AND t.kind = 'expense' AND t.is_excluded = 0
@@ -52,8 +59,13 @@ function loadRows(workspaceId: number, excludeAccounts: string[] = []): Row[] {
       .all(workspaceId, ...excluded.params)
       // Synced dates are stored as Israeli days (migration 073); israelDay is a no-op on those and still converts any
       // instant-style date from an older import path.
-      .map((r) => {
-        const row = r as Row;
+      .flatMap((r) => {
+        const row = r as Row & { login: number | null; accountId: number | null };
+        if (key && isCardProvider(row.provider)) {
+          const account = key(row.account, row.provider, row.accountId, row.login);
+          if (account === undefined) return [];
+          row.account = account;
+        }
         return { ...row, date: israelDay(row.date), billingDate: israelDay(row.billingDate) };
       })
   );
@@ -63,12 +75,14 @@ function loadRows(workspaceId: number, excludeAccounts: string[] = []): Row[] {
 function loadPendingByAccount(
   workspaceId: number,
   excludeAccounts: string[] = [],
+  key?: CardKey,
 ): Map<string, number> {
   const excluded = excludeClause("account_number", excludeAccounts);
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT account_number as account, charged_amount as amount, provider,
+      `SELECT account_id AS accountId, credential_id AS login, account_number as account,
+              charged_amount as amount, provider,
               UPPER(COALESCE(charged_currency, original_currency, 'ILS')) as currency
        FROM transactions
        WHERE workspace_id = ? AND status = 'pending' AND kind = 'expense' AND is_excluded = 0
@@ -77,6 +91,8 @@ function loadPendingByAccount(
     .all(workspaceId, ...excluded.params) as {
     account: string;
     amount: number;
+    login: number | null;
+    accountId: number | null;
     provider: string;
     currency: string;
   }[];
@@ -93,6 +109,8 @@ function loadPendingByAccount(
   const byAccount = new Map<string, number>();
   for (const r of rows) {
     if (!isCardProvider(r.provider)) continue;
+    const account = key ? key(r.account, r.provider, r.accountId, r.login) : r.account;
+    if (account === undefined) continue;
     if (!rates.has(r.currency))
       rates.set(
         r.currency,
@@ -103,7 +121,7 @@ function loadPendingByAccount(
     if (rate === undefined) continue;
     // Ingestion signs pending rows like completed ones: charges negative, refunds positive.
     const charge = Math.round(-r.amount * rate * 100) / 100;
-    byAccount.set(r.account, (byAccount.get(r.account) ?? 0) + charge);
+    byAccount.set(account, (byAccount.get(account) ?? 0) + charge);
   }
   return byAccount;
 }
@@ -190,8 +208,9 @@ export function loadInsights(
   today: string,
   fallbackBillingDay = 10,
   excludeAccounts: string[] = [],
+  key?: CardKey,
 ): Insights {
-  const rows = loadRows(workspaceId, excludeAccounts);
+  const rows = loadRows(workspaceId, excludeAccounts, key);
   // Scrapers store expenses negative; refunds (positive) are kept so recurring detection can ignore them.
   const norm = rows.map(normalizeRow);
   const { series, ignoredSeries } = loadRecurringSeries(workspaceId, today, excludeAccounts, norm);
@@ -237,7 +256,7 @@ export function loadInsights(
     .sort((a, b) => b.total - a.total)
     .slice(0, 5);
 
-  const pending = loadPendingByAccount(workspaceId, excludeAccounts);
+  const pending = loadPendingByAccount(workspaceId, excludeAccounts, key);
   // Only cards have bills; bank-account debits are spending but not part of a card forecast.
   const cardRows = rows.filter((r) => isCardProvider(r.provider));
   const accounts = [...new Set([...cardRows.map((r) => r.account), ...pending.keys()])].sort(
