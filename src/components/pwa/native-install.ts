@@ -29,12 +29,12 @@ function done() {
 function subscribe(listener: () => void) {
   subscribers.add(listener);
   window.addEventListener("beforeinstallprompt", capture);
-  window.addEventListener("appinstalled", done);
+  // Installation can finish on a route without a mounted prompt or Settings card.
+  if (!installed) window.addEventListener("appinstalled", done, { once: true });
   return () => {
     subscribers.delete(listener);
     if (!subscribers.size) {
       window.removeEventListener("beforeinstallprompt", capture);
-      window.removeEventListener("appinstalled", done);
     }
   };
 }

@@ -58,8 +58,13 @@ function rememberDismissal(): void {
 
 // Record the first impression even if the visitor navigates away without dismissing it.
 export function InstallPrompt() {
-  const t = useTranslations("pwa");
   const native = useInstallOffer();
+  // A consumed offer must not leave a visible banner behind for the next one.
+  return <InstallBanner key={String(native)} native={native} />;
+}
+
+function InstallBanner({ native }: { native: ReturnType<typeof useInstallOffer> }) {
+  const t = useTranslations("pwa");
   const [visible, setVisible] = useState(false);
   const ios = isIos();
   const insecure = typeof window !== "undefined" && window.isSecureContext === false;
@@ -82,7 +87,7 @@ export function InstallPrompt() {
     return () => window.clearTimeout(timer);
   }, [native, insecure]);
 
-  if (native === "installed" || !visible || (!native && !ios && !insecure)) return null;
+  if (native === "installed" || !visible) return null;
 
   const dismiss = () => {
     rememberDismissal();
