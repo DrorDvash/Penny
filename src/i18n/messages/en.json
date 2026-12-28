@@ -2206,6 +2206,7 @@
     "twoFaTitle": "Two-factor authentication",
     "twoFaProgrammaticHint": "{bank} sends a one-time SMS code on first sync. We'll save a long-term token so future syncs don't need a fresh code.",
     "twoFaProgrammaticHintHasToken": "You already have a saved token.",
+    "hapoalimSchedule": "Allow scheduled sync for this login while the bank accepts the saved device",
     "hapoalimRemember": "Remember this device",
     "hapoalimRememberHint": "Penny stores an encrypted token on the server for this connection to reduce prompts. The bank can still request verification. Changes apply immediately. Turning this off removes the token from this connection.",
     "hapoalimRemembered": "Device state saved.",

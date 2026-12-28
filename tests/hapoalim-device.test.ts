@@ -31,6 +31,8 @@ const request = (body?: unknown) =>
 const context = (id: number) => ({ params: Promise.resolve({ id: String(id) }) });
 const toggle = (id: number, enabled: boolean) =>
   PATCH(request({ rememberHapoalimDevice: enabled }), context(id));
+const scheduleConsent = (id: number, enabled: boolean) =>
+  PATCH(request({ scheduleHapoalim: enabled }), context(id));
 const creds = (id: number) => getBankCredentials(1, id)!;
 const add = (name = "remember", ws = 1) =>
   saveBankCredentials(
@@ -214,6 +216,8 @@ it.each(["remember", "one-challenge"])(
         token: "v1.syntheticFirst",
       }),
     ).toBe(true);
+    expect((await schedule()).providers).toHaveLength(0);
+    expect((await scheduleConsent(id, true)).ok).toBe(true);
     const outcome = await schedule();
     expect(outcome.providers).toHaveLength(1);
     expect(pendingHapoalimSms(request(), 1)).toBeUndefined();
@@ -243,6 +247,7 @@ it("discards an unattended result if the enrollment was withdrawn while waiting"
     revision: creds(id).hapoalimDeviceTokenGrant,
     token: "v1.syntheticFirst",
   });
+  expect((await scheduleConsent(id, true)).ok).toBe(true);
   const saved = creds(id);
   const channel = scheduledHapoalimChannel(1, id, saved)!;
   setHapoalimDevice(1, id, false);
@@ -250,4 +255,43 @@ it("discards an unattended result if the enrollment was withdrawn while waiting"
   expect(channel.finish()).toBe("revoked");
   expect(creds(id).otpLongTermToken).toBeUndefined();
   expect(scheduledHapoalimChannel(1, id, saved)).toBeUndefined();
+});
+
+it("separates schedule consent from remembering and invalidates a running job on withdrawal", async () => {
+  const { scheduledHapoalimChannel } = await import("@/server/sync/hapoalim-sms");
+  const id = add();
+  expect((await scheduleConsent(id, true)).ok).toBe(false);
+  await toggle(id, true);
+  setHapoalimDevice(1, id, true, {
+    revision: creds(id).hapoalimDeviceTokenGrant,
+    token: "v1.syntheticFirst",
+  });
+  expect(scheduledHapoalimChannel(1, id, creds(id))).toBeUndefined();
+  expect((await scheduleConsent(id, true)).ok).toBe(true);
+  const channel = scheduledHapoalimChannel(1, id, creds(id))!;
+  expect((await scheduleConsent(id, false)).ok).toBe(true);
+  expect(channel.finish()).toBe("revoked");
+  expect(creds(id).otpLongTermToken).toBe("v1.syntheticFirst");
+  expect(scheduledHapoalimChannel(1, id, creds(id))).toBeUndefined();
+  await scheduleConsent(id, true);
+  await toggle(id, false);
+  await toggle(id, true);
+  expect((await (await GET(request(), context(id))).json()).scheduleHapoalim).toBe(false);
+});
+
+it("cancels an outstanding prompt after the saved login changes without device memory", async () => {
+  const id = add();
+  const channel = hapoalimChannel(request(), 1, { id, credentials: creds(id) })!;
+  const waiting = channel.ask(1, new AbortController().signal);
+  const prompt = pendingHapoalimSms(request(), 1)!;
+  saveBankCredentials(
+    1,
+    "hapoalim",
+    { userCode: "replacement", password: "synthetic" },
+    { credentialId: id, requiresManualTwoFactor: true },
+  );
+  const rejected = expect(waiting).rejects.toThrow();
+  expect(answerHapoalimSms(request(), 1, prompt.id, "000000")).toBe(false);
+  await rejected;
+  expect(pendingHapoalimSms(request(), 1)).toBeUndefined();
 });

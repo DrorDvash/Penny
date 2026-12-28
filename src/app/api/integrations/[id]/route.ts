@@ -6,6 +6,7 @@ import {
   getRequiresManualTwoFactor,
   setCredentialShare,
   setHapoalimDevice,
+  setHapoalimSchedule,
   setRequiresManualTwoFactor,
   updateCredentialField,
   type CredentialVisibility,
@@ -72,7 +73,11 @@ export const GET = handle(
       requiresManualTwoFactor: getRequiresManualTwoFactor(workspaceId, credentialId),
       hasTwoFactorToken: hasToken,
       ...(meta.provider === "hapoalim" && (!accessEnabled() || currentUser(request)?.isAdmin)
-        ? { rememberHapoalimDevice: Boolean(credentials.hapoalimDeviceTokenGrant) }
+        ? {
+            rememberHapoalimDevice: Boolean(credentials.hapoalimDeviceTokenGrant),
+            scheduleHapoalim:
+              credentials.hapoalimDeviceTokenGrant?.startsWith("scheduled:") ?? false,
+          }
         : {}),
     });
   },
@@ -97,6 +102,7 @@ export const PATCH = handle(
       requiresManualTwoFactor?: boolean;
       resetTwoFactorToken?: boolean;
       rememberHapoalimDevice?: boolean;
+      scheduleHapoalim?: boolean;
       visibility?: CredentialVisibility;
       ownerProfileId?: string | null;
     };
@@ -111,10 +117,23 @@ export const PATCH = handle(
       accessEnabled() &&
       !currentUser(request)?.isAdmin &&
       (body.rememberHapoalimDevice !== undefined ||
+        body.scheduleHapoalim !== undefined ||
         body.resetTwoFactorToken === true ||
         body.requiresManualTwoFactor !== undefined)
     )
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    const schedule = body.scheduleHapoalim;
+    if (schedule !== undefined) {
+      if (
+        typeof schedule !== "boolean" ||
+        Object.keys(body).length !== 1 ||
+        meta.provider !== "hapoalim" ||
+        (schedule && !hapoalimSmsEnabled())
+      )
+        return NextResponse.json({ error: "Invalid schedule preference" }, { status: 400 });
+      if (!setHapoalimSchedule(workspaceId, credentialId, schedule))
+        return NextResponse.json({ error: "Device preference unavailable" }, { status: 409 });
+    }
     const remember = body.rememberHapoalimDevice;
     if (remember !== undefined) {
       if (
@@ -173,6 +192,7 @@ export const PATCH = handle(
         requiresManualTwoFactor:
           typeof body.requiresManualTwoFactor === "boolean" ? body.requiresManualTwoFactor : null,
         resetTwoFactorToken: body.resetTwoFactorToken === true,
+        ...(schedule !== undefined ? { scheduleHapoalim: schedule } : {}),
         ...(remember !== undefined ? { rememberHapoalimDevice: remember } : {}),
         visibility: body.visibility ?? null,
         ownerProfileId: body.ownerProfileId ?? null,

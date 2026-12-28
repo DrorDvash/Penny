@@ -20,6 +20,7 @@ export function scraperIsolationMode(
 }
 
 interface SmsChannel {
+  active?: () => boolean;
   remember?: (token: string) => boolean;
   signal: AbortSignal;
   ask: (step: number, worker: AbortSignal) => Promise<string>;
@@ -269,9 +270,10 @@ function runChild(
     child.on("close", (code) => {
       if (settled) return;
       const payload = parsePayload(stdout);
-      if (device && code === 0 && payload?.ok && payload.result && sms?.remember) {
+      if (sms && code === 0 && payload?.ok && payload.result) {
         try {
-          if (sms.signal.aborted || !sms.remember(device)) return cancel();
+          if (sms.signal.aborted || sms.active?.() === false || (device && !sms.remember?.(device)))
+            return cancel();
         } catch {
           return cancel();
         }
@@ -366,7 +368,9 @@ export async function scrapeBankIsolated(job: ScrapeJob): Promise<ScrapeResult> 
       job.hapoalimSms,
     );
     if (outcome.timedOut) return failure(SYNC_ERRORS.timeout, false);
-    return outcome.payload?.ok && outcome.payload.result ? outcome.payload.result : unavailable;
+    return outcome.code === 0 && outcome.payload?.ok && outcome.payload.result
+      ? outcome.payload.result
+      : unavailable;
   }
   if (mode === "off") return inProcess(job);
   /* v8 ignore next 6 -- Node-version guard; the Linux image and the device matrix cover the old runtime */

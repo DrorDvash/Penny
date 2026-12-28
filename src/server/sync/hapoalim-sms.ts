@@ -23,7 +23,7 @@ interface Owner {
 }
 interface Challenge extends Owner {
   step: number;
-  finish: (code?: string) => void;
+  finish: (code?: string) => boolean;
 }
 declare global {
   var __pennyHapoalimSms: Map<string, Challenge> | undefined;
@@ -66,8 +66,7 @@ export function answerHapoalimSms(
   const caller = owner(request, workspaceId);
   const item = pending.get(id);
   if (!caller || !item || !matches(item, caller)) return false;
-  item.finish(code);
-  return true;
+  return item.finish(code);
 }
 
 export function hapoalimChannel(
@@ -79,16 +78,29 @@ export function hapoalimChannel(
   const caller = owner(request, workspaceId);
   if (!caller) return undefined;
   const revision = saved?.credentials.hapoalimDeviceTokenGrant;
+  const active = () => {
+    const actor = owner(request, workspaceId);
+    if (request.signal.aborted || !actor || !matches(caller, actor)) return false;
+    if (!saved) return true;
+    const current = getBankCredentials(workspaceId, saved.id);
+    return (
+      !!current &&
+      getRequiresManualTwoFactor(workspaceId, saved.id) &&
+      current.hapoalimDeviceTokenGrant === revision &&
+      current.userCode === saved.credentials.userCode &&
+      current.password === saved.credentials.password
+    );
+  };
   const remember =
     saved && revision
       ? (token: string) => {
-          const active = owner(request, workspaceId);
-          if (request.signal.aborted || !active || !matches(caller, active)) return false;
+          if (!active()) return false;
           return setHapoalimDevice(workspaceId, saved.id, true, { revision, token });
         }
       : undefined;
   return {
     remember,
+    active,
     signal: request.signal,
     ask: (step: number, worker: AbortSignal) =>
       new Promise<string>((resolve, reject) => {
@@ -100,8 +112,16 @@ export function hapoalimChannel(
           clearTimeout(timer);
           signal.removeEventListener("abort", cancel);
           pending.delete(id);
-          if (code) resolve(code);
-          else reject(new Error("Verification cancelled or expired"));
+          try {
+            if (code && active()) {
+              resolve(code);
+              return true;
+            }
+          } catch {
+            // A failed access check must also settle the pending worker request.
+          }
+          reject(new Error("Verification cancelled or expired"));
+          return !code;
         }
         pending.set(id, { ...caller, step, finish });
         signal.addEventListener("abort", cancel, { once: true });
@@ -120,7 +140,7 @@ export function scheduledHapoalimChannel(
   const active = () =>
     getRequiresManualTwoFactor(workspaceId, id) &&
     getBankCredentials(workspaceId, id)?.hapoalimDeviceTokenGrant === revision;
-  if (!revision || !credentials.otpLongTermToken || !active()) return;
+  if (!revision?.startsWith("scheduled:") || !credentials.otpLongTermToken || !active()) return;
   let challenged = false;
   let next: string | undefined;
   return {

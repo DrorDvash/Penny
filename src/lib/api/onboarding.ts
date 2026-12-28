@@ -69,6 +69,7 @@ export function updateIntegrationSettings(
     requiresManualTwoFactor?: boolean;
     resetTwoFactorToken?: boolean;
     rememberHapoalimDevice?: boolean;
+    scheduleHapoalim?: boolean;
   },
 ) {
   return fetchJSON<{ success: boolean }>(`/api/integrations/${credentialId}`, {

@@ -203,6 +203,7 @@ function CredentialsForm({
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [requiresManualTwoFactor, setRequiresManualTwoFactor] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
   const [rememberDevice, setRememberDevice] = useState<boolean | undefined>(undefined);
   const [hasTwoFactorToken, setHasTwoFactorToken] = useState(false);
   const [resetPending, setResetPending] = useState(false);
@@ -228,6 +229,7 @@ function CredentialsForm({
         if (res.label) setLabel(res.label);
         setRequiresManualTwoFactor(res.requiresManualTwoFactor);
         setHasTwoFactorToken(res.hasTwoFactorToken);
+        setScheduled(res.scheduleHapoalim ?? false);
         setRememberDevice(res.requiresManualTwoFactor ? res.rememberHapoalimDevice : undefined);
       } catch (err) {
         if (!cancelled) {
@@ -288,6 +290,7 @@ function CredentialsForm({
       });
       if (info.id === "hapoalim" && testId != null && rememberDevice !== undefined) {
         const state = await getIntegrationCredentials(testId);
+        setScheduled(state.scheduleHapoalim ?? false);
         setRememberDevice(state.rememberHapoalimDevice);
         setHasTwoFactorToken(state.hasTwoFactorToken);
       }
@@ -333,11 +336,17 @@ function CredentialsForm({
   };
 
   // Independent setting on a saved login. No password re-entry or bank request.
-  const handleRemember = async (enabled: boolean) => {
+  const handleRemember = async (enabled: boolean, scheduleOnly = false) => {
     if (savedCredentialId == null || resetPending) return;
     setResetPending(true);
     try {
+      if (scheduleOnly) {
+        await updateIntegrationSettings(savedCredentialId, { scheduleHapoalim: enabled });
+        setScheduled(enabled);
+        return;
+      }
       await updateIntegrationSettings(savedCredentialId, { rememberHapoalimDevice: enabled });
+      setScheduled(false);
       setRememberDevice(enabled);
       setHasTwoFactorToken(false);
       void queryClient.invalidateQueries({ queryKey: ["integrations"] });
@@ -435,7 +444,9 @@ function CredentialsForm({
           onChangeManualFlag={setRequiresManualTwoFactor}
           onResetToken={handleResetToken}
           rememberDevice={rememberDevice}
-          onRememberDevice={handleRemember}
+          onRememberDevice={(enabled) => handleRemember(enabled)}
+          scheduled={scheduled}
+          onSchedule={(enabled) => handleRemember(enabled, true)}
           resetPending={resetPending || testing || saving}
           showResetButton={savedCredentialId != null}
         />

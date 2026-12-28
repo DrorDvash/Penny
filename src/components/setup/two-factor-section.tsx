@@ -15,6 +15,8 @@ interface TwoFactorSectionProps {
   requiresManualTwoFactor: boolean;
   hasTwoFactorToken?: boolean;
   rememberDevice?: boolean;
+  scheduled?: boolean;
+  onSchedule?: (enabled: boolean) => void;
   onRememberDevice?: (enabled: boolean) => void;
   onChangeManualFlag: (next: boolean) => void;
   onResetToken?: () => void;
@@ -31,6 +33,8 @@ export function TwoFactorSection({
   requiresManualTwoFactor,
   hasTwoFactorToken = false,
   rememberDevice,
+  scheduled,
+  onSchedule,
   onRememberDevice,
   onChangeManualFlag,
   onResetToken,
@@ -103,6 +107,17 @@ export function TwoFactorSection({
           <p id="hapoalim-remember-help" className="text-xs text-muted-foreground">
             {t("hapoalimRememberHint")}
           </p>
+          {rememberDevice && onSchedule && (
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="hapoalim-schedule">{t("hapoalimSchedule")}</Label>
+              <Switch
+                id="hapoalim-schedule"
+                checked={scheduled ?? false}
+                onCheckedChange={onSchedule}
+                disabled={resetPending}
+              />
+            </div>
+          )}
           {rememberDevice && (
             <p role="status" className="text-xs font-medium">
               {t(hasTwoFactorToken ? "hapoalimRemembered" : "hapoalimRememberPending")}

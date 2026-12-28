@@ -9,7 +9,7 @@ import { hapoalimChannel, pendingHapoalimSms, usesHapoalimSms } from "@/server/s
 const state = vi.hoisted(() => ({ user: 1, admin: true }));
 vi.mock("@/server/lib/user-access", () => ({
   accessEnabled: () => true,
-  currentUser: () => ({ id: state.user, isAdmin: state.admin }),
+  currentUser: vi.fn(() => ({ id: state.user, isAdmin: state.admin })),
 }));
 vi.mock("@/server/lib/workspace-context", () => ({
   getWorkspaceIdFromRequest: (r: Request) => Number(r.headers.get("x-workspace-id")),
@@ -23,7 +23,7 @@ vi.mock("@/server/lib/credential-access", () => ({
   visibleCredentialMeta: () => ({ provider: "hapoalim" }),
 }));
 vi.mock("@/server/db/queries/bank-credentials", () => ({
-  getBankCredentials: () => setup.credentials,
+  getBankCredentials: () => savedLogin,
   getRequiresManualTwoFactor: () => true,
 }));
 vi.mock("@/server/db/queries/settings", () => ({ getWorkspaceSetting: () => null }));
@@ -45,6 +45,7 @@ const setup = {
   requiresManualTwoFactor: true,
   credentials: { userCode: "fixture", password: "synthetic" },
 };
+let savedLogin = setup.credentials;
 async function prompt(step: number) {
   let id = "";
   await vi.waitFor(
@@ -58,6 +59,7 @@ async function prompt(step: number) {
   return id;
 }
 beforeEach(() => {
+  savedLogin = setup.credentials;
   state.user = 1;
   state.admin = true;
   vi.stubEnv("PENNY_HAPOALIM_SMS", "1");
@@ -135,6 +137,7 @@ describe("Hapoalim SMS", () => {
         await answerBoth();
         expect((await (await check).json()).success).toBe(true);
       }
+      savedLogin = credentials;
       const pending = runScrapeForProvider({
         workspaceId: 1,
         workspaceName: "Test",
@@ -171,6 +174,7 @@ describe("Hapoalim SMS", () => {
     expect((await POST(request(answer))).status).toBe(410);
     state.admin = true;
     expect((await POST(request({ ...answer, code: "invalid" }))).status).toBe(400);
+    expect((await POST(request({ ...answer, code: "123456789" }))).status).toBe(400);
     expect((await POST(request(answer))).ok).toBe(true);
     const second = await prompt(2);
     expect(second).not.toBe(id);
@@ -257,4 +261,25 @@ describe("Hapoalim SMS", () => {
     vi.stubEnv("PENNY_HAPOALIM_SMS", "");
     expect(usesHapoalimSms("hapoalim", true)).toBe(false);
   });
+});
+
+it("discards a success reply from a worker that exits with an error", async () => {
+  const result = await testBank(
+    request({ ...setup, credentials: { ...setup.credentials, userCode: "worker-error" } }),
+  );
+  expect((await result.json()).success).toBe(false);
+});
+
+it("ends the pending request immediately if access cannot be verified", async () => {
+  const { currentUser } = await import("@/server/lib/user-access");
+  const channel = hapoalimChannel(request(), 1)!;
+  const pending = channel.ask(1, new AbortController().signal);
+  const id = pendingHapoalimSms(request(), 1)!.id;
+  vi.mocked(currentUser)
+    .mockImplementationOnce(() => ({ id: 1, isAdmin: true }) as ReturnType<typeof currentUser>)
+    .mockImplementationOnce(() => {
+      throw new Error("access unavailable");
+    });
+  expect((await POST(request({ challengeId: id, code: "001234" }))).status).toBe(410);
+  await expect(pending).rejects.toThrow("Verification cancelled");
 });

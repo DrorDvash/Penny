@@ -21,6 +21,10 @@ export function createScraper(options) {
         if (credentials.otpLongTermToken) throw Error("Unexpected saved state");
         ok.persistentOtpToken = "v1.syntheticFirst";
       }
+      if (credentials.userCode === "worker-error") {
+        process.exitCode = 1;
+        return ok;
+      }
       if (credentials.userCode === "no-challenge") return ok;
       const first = await options.otpCodeRetriever("ignored");
       if (first !== "001234") throw Error("synthetic rejection: " + first);

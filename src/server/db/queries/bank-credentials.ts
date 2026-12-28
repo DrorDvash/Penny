@@ -297,6 +297,19 @@ export function setRequiresManualTwoFactor(
     .run(value ? 1 : 0, workspaceId, credentialId);
 }
 
+// Previous manual-only grants never authorize unattended sync.
+export function setHapoalimSchedule(workspaceId: number, id: number, enabled: boolean) {
+  return getDb().transaction(() => {
+    const meta = getBankCredentialMeta(workspaceId, id);
+    if (meta?.provider !== "hapoalim" || !meta.requiresManualTwoFactor) return false;
+    const creds = getBankCredentials(workspaceId, id);
+    if (!creds?.hapoalimDeviceTokenGrant) return false;
+    creds.hapoalimDeviceTokenGrant = (enabled ? "scheduled:" : "") + randomUUID();
+    saveBankCredentials(workspaceId, "hapoalim", creds, { credentialId: id });
+    return true;
+  })();
+}
+
 // Both the per-enrollment revision and the opaque state live inside Penny's
 // encrypted credentials. Rotating the revision also invalidates in-flight writes.
 export function setHapoalimDevice(
@@ -318,7 +331,9 @@ export function setHapoalimDevice(
     if (!replacement && enabled && creds.hapoalimDeviceTokenGrant) return true;
     delete creds.otpLongTermToken;
     delete creds.hapoalimDeviceTokenGrant;
-    if (enabled) creds.hapoalimDeviceTokenGrant = randomUUID();
+    if (enabled)
+      creds.hapoalimDeviceTokenGrant =
+        (replacement?.revision.startsWith("scheduled:") ? "scheduled:" : "") + randomUUID();
     // A challenge clears only the stale token. Keep opt-in for the next manual login.
     if (replacement?.token) creds.otpLongTermToken = replacement.token;
     saveBankCredentials(workspaceId, "hapoalim", creds, { credentialId });

@@ -51,6 +51,7 @@ describe("Hapoalim verification", () => {
     await screen.findByText("otpDialog.hapoalim");
     const input = screen.getByLabelText("otpDialog.placeholder");
     expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("maxlength", "8");
     await user.type(input, "001");
     expect(screen.getByText("otpDialog.submit")).toBeDisabled();
     await user.type(input, "234{Enter}");

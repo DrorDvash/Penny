@@ -117,7 +117,7 @@ function OtpForm({
   const queryClient = useQueryClient();
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const valid = challengeId ? /^[0-9]{4,10}$/.test(code.trim()) : Boolean(code.trim());
+  const valid = challengeId ? /^[0-9]{4,8}$/.test(code.trim()) : Boolean(code.trim());
   const submit = async (cancel = false) => {
     if (submitting || (!cancel && !valid)) return;
     setSubmitting(true);
@@ -168,7 +168,7 @@ function OtpForm({
             inputMode="numeric"
             type={challengeId ? "password" : "text"}
             autoComplete="one-time-code"
-            maxLength={challengeId ? 10 : undefined}
+            maxLength={challengeId ? 8 : undefined}
             placeholder={t("placeholder")}
             value={code}
             onChange={(e) => setCode(e.target.value)}

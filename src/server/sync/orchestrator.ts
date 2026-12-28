@@ -565,7 +565,7 @@ export async function syncWorkspace(
             !(
               usesHapoalimSms(provider, true) &&
               credentials.otpLongTermToken &&
-              credentials.hapoalimDeviceTokenGrant
+              credentials.hapoalimDeviceTokenGrant?.startsWith("scheduled:")
             )))
       )
         continue;

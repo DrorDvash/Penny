@@ -42,7 +42,7 @@ export const POST = handle("sync/otp", async (request: Request) => {
       body.syncRunId !== undefined ||
       (cancel
         ? body.code !== undefined
-        : typeof body.code !== "string" || !/^[0-9]{4,10}$/.test(body.code))
+        : typeof body.code !== "string" || !/^[0-9]{4,8}$/.test(body.code))
     )
       return NextResponse.json({ success: false }, { status: 400 });
     const ok = answerHapoalimSms(

@@ -32,6 +32,7 @@ export function getIntegrationCredentials(credentialId: number) {
     requiresManualTwoFactor: boolean;
     hasTwoFactorToken: boolean;
     rememberHapoalimDevice?: boolean;
+    scheduleHapoalim?: boolean;
   }>(`/api/integrations/${credentialId}`);
 }
 
