@@ -1,18 +1,11 @@
 import { useLocale, useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/money";
 import type { transactionTotals } from "@/lib/transaction-totals";
 
 function amount(value: bigint, currency: string, locale: string) {
-  const minor = String(value);
-  const digits = minor.replace(/^-/, "").padStart(3, "0");
-  const decimal = (minor.startsWith("-") ? "-" : "") + digits.slice(0, -2) + "." + digits.slice(-2);
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency,
-    currencyDisplay: currency === "ILS" ? "narrowSymbol" : "code",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay: "exceptZero",
-  }).format(decimal as `${number}`);
+  const minor = String(value < 0n ? -value : value).padStart(3, "0");
+  const major = Number(`${minor.slice(0, -2)}.${minor.slice(-2)}`) * (value < 0n ? -1 : 1);
+  return formatMoney(major, { currency, locale, digits: 2, sign: "always" });
 }
 
 export function ChargeTotals({ totals }: { totals: ReturnType<typeof transactionTotals> }) {
