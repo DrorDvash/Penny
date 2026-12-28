@@ -4596,7 +4596,7 @@
     "failed": "Impossible d’enregistrer. Vérifiez les valeurs et que l’application tourne toujours, puis réessayez."
   },
   "kids": {
-    "filter": "Par enfant",
+    "filter": "Rapport par enfant",
     "all": "Tous",
     "age": "{age} ans",
     "thisMonth": "Ce mois-ci",
@@ -7456,6 +7456,8 @@
       "focus": "Concentration"
     },
     "pages": {
+      "moneyCenter": "Centre financier",
+      "userAccess": "Personnes, autorisations et appareils",
       "controlTower": "Tour de contrôle",
       "home": "Tableau de bord",
       "today": "Aujourd’hui",

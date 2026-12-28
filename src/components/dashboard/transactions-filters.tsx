@@ -113,7 +113,9 @@ export function TransactionsFilters({
         onOpenChange={catBrowser.onOpenChange}
         onListKeyDown={categoryListKeyDown}
       >
+        {/* TransactionMultiFilter already provides the scrolling viewport. */}
         <CategorySectionList
+          className="overflow-visible"
           browser={catBrowser}
           listId={catListId}
           renderItem={(c, indented) => catOption(c, indented)}
